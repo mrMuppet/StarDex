@@ -173,7 +173,11 @@ const EN = {
   'kopiert': 'copied', 'kodiert': 'encoded',
   // MiSTer (StarCore karaoke)
   'Auf MiSTer übertragen': 'Transfer to MiSTer', 'Vom MiSTer entfernen': 'Remove from MiSTer', '+ MiSTer': '+ MiSTer',
-  'kein UltraStar': 'no UltraStar', 'Export fehlgeschlagen': 'export failed',
+  'Duett-Absturz': 'Duet-mode crash', 'Duett-Absturz beheben?': 'Fix the duet-mode crash?', 'Reparieren': 'Repair',
+  'nicht möglich': 'not possible', 'erst Paket bauen': 'build package first', 'Export fehlgeschlagen': 'export failed',
+  'Duett': 'Duet', 'Duette (zwei Stimmen)': 'Duets (two voices)', 'keine Duette': 'no duets',
+  'Duett mit zwei verschiedenen Stimmen (UltraStar P1/P2 bzw. SingStar mit zwei Spuren)': 'Duet with two different voices (UltraStar P1/P2 or SingStar with two tracks)',
+  'Keine übertragbaren Songs ausgewählt (PS2-Songs brauchen zuerst ein PS4-Paket).': 'No transferable songs selected (PS2 songs need a PS4 package first).',
   'Installation / Zugang': 'Installation / access', 'FTP-Benutzer': 'FTP user', 'root-Passwort': 'root password',
   'gespeichert': 'saved', 'Songordner auf dem MiSTer': 'Song folder on the MiSTer',
   'root-Passwort für FTP und SSH (bleibt in manager/data/secrets.json); leer lassen = unverändert': 'root password for FTP and SSH (stays in manager/data/secrets.json); leave empty = unchanged',
@@ -188,7 +192,6 @@ const EN = {
   'Lädt den StarCore-Core neu und startet die Karaoke-App; ein laufender Core oder Song wird beendet.': 'Reloads the StarCore core and starts the karaoke app; a running core or song is stopped.',
   'Die Song-Ordner werden auf dem MiSTer gelöscht. Am PC bleibt alles erhalten.': 'The song folders are deleted on the MiSTer. Everything stays on the PC.',
   'Kein MiSTer eingerichtet (Einstellungen).': 'No MiSTer set up (settings).',
-  'Keine UltraStar-Songs ausgewählt – der MiSTer spielt nur UltraStar-Songs.': 'No UltraStar songs selected – the MiSTer plays UltraStar songs only.',
   'Für den MiSTer ist kein FTP-Passwort gespeichert (Einstellungen → Konsolen).': 'No FTP password saved for the MiSTer (settings → consoles).',
   'danach StarCore neu starten (beendet einen laufenden Core; die Karaoke-App liest neue Songs nur beim Start)': 'restart StarCore afterwards (stops a running core; the karaoke app reads new songs only when it starts)',
 
@@ -297,6 +300,7 @@ const RULES = [
   [/^(PS\d)-Disc eingelesen: (.+)$/, '$1 disc imported: $2'], [/^(.+): (\d+) ok, (\d+) Fehler$/, (m, a, b, c) => `${tr(a)}: ${b} ok, ${c} errors`],
   [/^(.+): (.+) – neuer Versuch$/, '$1: $2 – retrying'], [/^nur (PS\d)$/, '$1 only'], [/^neu: (.+)$/, 'new: $1'], [/^weg: (.+)$/, 'gone: $1'],
   [/^Verbleibend: (.+)$/, 'Remaining: $1'],
+  [/^(\d+) Songs reparieren$/, 'Repair $1 songs'], [/^Duett-Absturz beheben: (\d+) Songs auf (.+)$/, 'Fix duet-mode crash: $1 songs on $2'],
   [/^(\d+) auf MiSTer übertragen$/, 'Transfer $1 to MiSTer'], [/^(\d+) vom MiSTer entfernen$/, 'Remove $1 from MiSTer'],
   [/^(\d+) Songs auf den MiSTer übertragen\?$/, 'Transfer $1 songs to the MiSTer?'], [/^(\d+) Songs vom MiSTer löschen\?$/, 'Delete $1 songs from the MiSTer?'],
   [/^(\d+) Songs → (.+)$/, '$1 songs → $2'], [/^(\d+) Songs von (.+) entfernen$/, 'Remove $1 songs from $2'],

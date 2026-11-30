@@ -13,7 +13,8 @@ Lokale Web-App zum Verwalten einer eigenen SingStar-Songsammlung für **PS4** (C
 - Alle Songs aus allen Quellen in einer Tabelle, zusammengeführt über die PS4-Song-ID. Quellen-Reihenfolge: UltraStar > PS3-Disc > PS3-Bibliothek > PS2.
 - Spalten: Cover, Interpret, Titel, Edition, ID, Quelle, Paketgröße, wie oft gesungen; dazu je Konsole der Status (installiert / in `/data/pkg` / im Disc-Pack / vorgemerkt / fehlt).
 - **Editionen:** Herkunft jedes Songs, z. B. „SingStar ABBA (Europe)“. Sie wird aus Toolbox-Exporten, Disc-Seriennummern (PS3 `keys.db`, PS2 `SYSTEM.CNF`) oder „UltraStar“ / „Eigener Song“ ermittelt.
-- Suche, Sortierung und Filter: Quelle, Konsole, „nur auf Konsole“, Favoriten (irgendwo / auf allen / je Konsole), schon gesungen oder nie gesungen.
+- Suche, Sortierung und Filter: Quelle, Konsole, „nur auf Konsole“, Favoriten (irgendwo / auf allen / je Konsole), schon gesungen oder nie gesungen, Duette.
+- **Duett**-Kennzeichen für Songs mit zwei verschiedenen Stimmen: UltraStar `P1`/`P2`, SingStar mit zwei `<TRACK>`s (auch PS2-Discs). Der Wechselgesang auf einer Spur (`Solo 1`/`Solo 2`) zählt nicht.
 - Cover für jeden Song: UltraStar-Datei, Ausschnitt aus der Texturseite (PS3) oder PS2-Disc.
 
 ### Vorschau, Timing und Bearbeiten
@@ -57,7 +58,9 @@ Lokale Web-App zum Verwalten einer eigenen SingStar-Songsammlung für **PS4** (C
 ### MiSTer (StarCore-Karaoke)
 - Konsolentyp **MiSTer** in den Einstellungen: IP, FTP-Port 21, Benutzer `root`, root-Passwort (bleibt in
   `data/secrets.json`) und Songordner (Standard `/media/fat/karaoke/songs`). Übertragen wird wie bei PS3/PS4 per FTP.
-- Nur **UltraStar-Songs**. „Auf MiSTer übertragen“ wandelt sie am PC um (`tools/to_mister.py`) und überträgt sie:
+- **Alle Songs der Bibliothek**: UltraStar-Ordner direkt, SingStar-Songs (PS3-Bibliothek, PS3-Disc, PS2 über das
+  PS4-Paket) werden zuerst ins UltraStar-Format umgewandelt (`tools/ss_to_us.py`, Ton und Bild aus `video.mp4`).
+  PS2-Songs ohne PS4-Paket zeigen „erst Paket bauen“. „Auf MiSTer übertragen“ wandelt am PC um (`tools/to_mister.py`) und überträgt:
   Video immer als `<stem>.mister.mpg` (MPEG-1, 640×360, ≤ 30 fps, höchstens 2,5 Mbit/s), Audio unverändert, wenn es
   MP3/Ogg Vorbis ist, sonst `<stem>.mister.ogg`. Die `.txt` bleibt Byte für Byte gleich, das Originalvideo wird nicht
   übertragen. Optional Lautheit angleichen (−14 LUFS).
@@ -74,6 +77,7 @@ Lokale Web-App zum Verwalten einer eigenen SingStar-Songsammlung für **PS4** (C
 - „Auf PS3 übertragen“: zuerst die Medien, dann `songs_4_0.xml`, `acts`, `covers` und `songlists` in einem Durchgang (Sicherung → Zusammenführen → Prüfung → Upload → Zurücklesen).
 - „Auf PS3 ersetzen“, z. B. Toolbox-Songs mit kaputter Silbentrennung durch die UltraStar-Fassung.
 - „PS3 prüfen“ mit SingStar Fixer (liest nur).
+- **Duett-Absturz:** Eigene Toolbox-Songs ohne Teil für Sänger 2 (`Solo 2`) bringen SingStar im Duett-/Battle-Modus zum Absturz. „Songs reparieren“ im PS3-Kasten schreibt die Melodien mit Aufteilung zurück (Sicherung in `data/backups/<Konsole>-melody/`).
 
 ### Sonstiges
 - Aufgabenliste mit Fortschritt, Protokoll und Abbrechen; Verlauf aller Änderungen.

@@ -37,6 +37,8 @@ STARCORE = "/media/fat/Scripts/starcore.sh"
 KARAOKE = "/media/fat/karaoke/karaoke"
 KNOWN_HOSTS = store.DATA / "mister_known_hosts"
 NORMALIZE_LUFS = -14.0
+SOURCE_NAMES = {"ps3disc": "PS3-Disc", "ps3lib": "PS3-Bibliothek", "ps4pkg": "PS4-Paket (übernommen)",
+                "pkg": "PS4-Paket", "ps3ver": "PS3-Fassung"}
 
 
 # ---------------------------------------------------------------- settings
@@ -64,15 +66,117 @@ def tmp_base(c: dict) -> str:
 
 
 # ---------------------------------------------------------------- songs
+extract_pkg = None  # app: callback(song) -> folder with melody_1.xml + video.mp4 unpacked from our PS4 package
+
+
 def source(s: dict) -> dict | None:
-    """The UltraStar folder of a library song (the MiSTer plays UltraStar folders only)."""
-    src = s.get("sources", {}).get("ultrastar")
-    return src if src and src.get("exists") and src.get("txt") else None
+    """Where the MiSTer version of a library song comes from (cheap, no file access for the library list):
+    {"kind": "ultrastar", "folder", "txt"} - the UltraStar folder as it is, or
+    {"kind": "singstar", "via", "dir"} - a SingStar song folder (melody*.xml + video.mp4, sound inside the video)
+    converted to UltraStar first (tools/ss_to_us.py). None: nothing usable (PS2 song without a PS4 package)."""
+    srcs = s.get("sources", {})
+    us = srcs.get("ultrastar")
+    if us and us.get("exists") and us.get("txt"):
+        return {"kind": "ultrastar", "folder": us["folder"], "txt": us["txt"]}
+    for k in ("ps3disc", "ps3lib"):  # original SingStar media first
+        if srcs.get(k, {}).get("dir") and not srcs[k].get("skip"):
+            return {"kind": "singstar", "via": k, "dir": srcs[k]["dir"]}
+    if srcs.get("ps4pkg"):
+        return {"kind": "singstar", "via": "ps4pkg", "dir": str(Path(srcs["ps4pkg"]["pack"]) / str(srcs["ps4pkg"]["id"]))}
+    if s.get("pkg") and s["id"] > 0:
+        return {"kind": "singstar", "via": "pkg", "dir": None}
+    if s.get("ps3_id"):
+        import ps3versions
+        d = ps3versions.stored(s["ps3_id"])
+        if d:
+            return {"kind": "singstar", "via": "ps3ver", "dir": str(d)}
+    return None
 
 
 def folder_name(s: dict) -> str | None:
     src = source(s)
-    return to_mister.safe_name(Path(src["folder"]).name) if src else None
+    if not src:
+        return None
+    if src["kind"] == "ultrastar":
+        return to_mister.safe_name(Path(src["folder"]).name)
+    # SingStar songs: "Artist - Title", with the song id if the library has another song of that name
+    return to_mister.safe_name(f"{s['artist']} - {s['title']}" + (f" ({s['id']})" if s.get("dupes") else ""))
+
+
+def melody_file(d: Path) -> Path | None:
+    """PS4 melody_1.xml, PS3 melody_4.xml / melody.xml (highest version)."""
+    files = sorted(d.glob("melody*.xml"), key=lambda p: int(re.search(r"_(\d+)", p.name).group(1))
+                   if re.search(r"_(\d+)", p.name) else 0)
+    return files[-1] if files else None
+
+
+_vocab: set[str] | None = None
+_vocab_lock = threading.Lock()
+
+
+def vocabulary(songs: dict | None = None) -> set[str]:
+    """Known words for word ends after held notes (ss_to_us): UltraStar texts of the library plus the certain words
+    of all SingStar melodies on the PC. Built once (~1 min), cached in data/ss_vocab.json."""
+    global _vocab
+    import json
+    import ss_to_us
+    with _vocab_lock:
+        if _vocab is not None:
+            return _vocab
+        cache = store.DATA / "ss_vocab.json"
+        if cache.exists() and time.time() - cache.stat().st_mtime < 7 * 86400:
+            _vocab = set(json.loads(cache.read_text("utf-8")))
+            return _vocab
+        words: set[str] = set()
+        for x in (songs or {}).values():
+            src = x.get("sources", {})
+            try:
+                if src.get("ultrastar", {}).get("txt"):
+                    words |= ss_to_us.us_words(library.read_text(Path(src["ultrastar"]["txt"])))
+                for k in ("ps3disc", "ps3lib"):
+                    if src.get(k, {}).get("id", 0) >= 60000:
+                        continue  # own Toolbox songs: broken word separation ("love -", "you") would add fake words
+                    d = src.get(k, {}).get("dir")
+                    m = melody_file(Path(d)) if d else None
+                    if m:
+                        words |= ss_to_us.words(ss_to_us.read_melody(m))
+            except OSError:
+                pass
+        _vocab = words
+        if songs:
+            store.DATA.mkdir(exist_ok=True)
+            cache.write_text(json.dumps(sorted(words), ensure_ascii=False), "utf-8")
+        return _vocab
+
+
+def singstar_folder(s: dict, src: dict, songs: dict | None = None) -> tuple[Path, Path, Path]:
+    """Write the UltraStar .txt for a SingStar song (only if it changed, so its time stays) and return
+    (folder with the .txt, the .txt, folder with video.mp4)."""
+    import ss_to_us
+    media = Path(src["dir"]) if src["dir"] else None
+    if src["via"] == "pkg":
+        if not extract_pkg:
+            raise to_mister.SongError("PS4-Paket kann hier nicht entpackt werden")
+        media = extract_pkg(s)
+    if not media or not (media / "video.mp4").exists():
+        raise to_mister.SongError(f"video.mp4 fehlt ({src['via']}: {media})")
+    mel = melody_file(media)
+    if not mel:
+        raise to_mister.SongError(f"keine melody*.xml in {media}")
+    meta = s.get("meta", {})
+    text = ss_to_us.convert(ss_to_us.read_melody(mel), s["artist"], s["title"],
+                            extra={"YEAR": meta.get("year"), "GENRE": meta.get("genre"),
+                                   "LANGUAGE": meta.get("language"), "CREATOR": "SingStar (StarDex)"},
+                            vocab=vocabulary(songs))
+    work = Path(settings()["dir"]) / "_singstar" / str(s["id"])
+    work.mkdir(parents=True, exist_ok=True)
+    txt = work / f"{folder_name(s)}.txt"
+    for old in work.glob("*.txt"):
+        if old != txt:
+            old.unlink()
+    if not txt.exists() or txt.read_text("utf-8") != text:
+        txt.write_text(text, "utf-8")
+    return work, txt, media
 
 
 def out_dir(s: dict) -> Path:
@@ -218,6 +322,7 @@ class ExportJob(consoles.Job):
         self.total = len(items)
         self.after = None
         self._status: dict[int, str] = {}
+        self.library = None  # app: all library songs (word list for SingStar songs)
         self._lock = threading.Lock()
         self.results: dict[int, dict] = {}
 
@@ -237,9 +342,14 @@ class ExportJob(consoles.Job):
         def prog(kind, frac):
             self._show(s["id"], f"{name}: {kind} {frac * 100:.0f} %")
         src = source(s)
-        r = to_mister.convert(Path(src["folder"]), out_dir(s), NORMALIZE_LUFS if st["normalize"] else None,
+        if src["kind"] == "ultrastar":
+            folder, txt, media = Path(src["folder"]), Path(src["txt"]), None
+        else:
+            self._show(s["id"], f"{name}: SingStar → UltraStar ({SOURCE_NAMES.get(src['via'], src['via'])})")
+            folder, txt, media = singstar_folder(s, src, self.library)
+        r = to_mister.convert(folder, out_dir(s), NORMALIZE_LUFS if st["normalize"] else None,
                               log=lambda t: self.log.append(f"{name}: {t}"), progress=prog,
-                              cancelled=lambda: self.cancelled, txt=Path(src["txt"]))
+                              cancelled=lambda: self.cancelled, txt=txt, media=media)
         self._show(s["id"], f"{name}: wartet auf Übertragung")
         return r
 
@@ -253,7 +363,7 @@ class ExportJob(consoles.Job):
                 if source(s):
                     futs[ex.submit(self._convert, s)] = s
                 else:
-                    self._fail(s, "keine UltraStar-Quelle (der MiSTer spielt nur UltraStar-Songs)", state)
+                    self._fail(s, "keine verwendbare Quelle (PS2-Song: erst PS4-Paket bauen)", state)
             for fu in concurrent.futures.as_completed(futs):
                 s = futs[fu]
                 name = f"{s['artist']} – {s['title']}"

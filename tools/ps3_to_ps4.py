@@ -58,19 +58,48 @@ def add_duet_parts(melody: str) -> str:
     """
     if 'Singer="Solo 2"' in melody or melody.count("<TRACK") > 1:
         return melody
+    melody = _closing_sentence(melody)
     parts = re.split(r"(<SENTENCE\b[^>]*>)", melody)  # [pre, tag, body, tag, body, ...]
     tags, bodies = parts[1::2], parts[2::2]
+    sung = [i for i, b in enumerate(bodies) if re.search(r'<NOTE\b[^>]*MidiNote="[1-9]', b)]
+    if len(sung) < 3:
+        return melody
     ptm = [i for i, body in enumerate(bodies) if 'Type="PTM"' in body]
-    starts = set(ptm) if len(ptm) >= 2 else set(range(4, len(tags), 4))
-    starts.add(0)
-    singer = 0
+    starts = sorted((set(ptm) if len(ptm) >= 2 else set(range(4, len(tags), 4))) | {0})
+    starts = [i for i in starts if i <= sung[-1]]
+    if len(starts) < 3:  # short song: thirds, so Solo 1, Solo 2 and Group each get a part
+        n = len(sung)
+        starts = [0, sung[n // 3], sung[2 * n // 3]]
+    # Official single-track melodies (338 of 340 with a split, 30.11.) end with a part sung by both ("Group");
+    # ending on a solo part leaves the other singer without a closing line (suspected cause of the duet-mode crash).
+    singers = [f"Solo {k % 2 + 1}" for k in range(len(starts) - 1)] + ["Group"]
+    who = dict(zip(starts, singers))
     for i, tag in enumerate(tags):
         tag = re.sub(r'\s+Singer="[^"]*"', "", tag)
-        if i in starts:
-            tag = tag.replace("<SENTENCE", f'<SENTENCE Singer="Solo {singer % 2 + 1}"', 1)
-            singer += 1
+        if i in who:
+            tag = tag.replace("<SENTENCE", f'<SENTENCE Singer="{who[i]}"', 1)
         parts[1 + 2 * i] = tag
     return "".join(parts)
+
+
+def _closing_sentence(melody: str) -> str:
+    """Like official melodies (555 of 556), the final rest gets a sentence of its own after the last sung line."""
+    i = melody.rfind("</SENTENCE>")
+    j = melody.rfind("<SENTENCE", 0, i)
+    if i < 0 or j < 0:
+        return melody
+    body = melody[j:i]
+    if not re.search(r'MidiNote="[1-9]', body):
+        return melody  # already a rest-only sentence
+    m = re.search(r'(\s*)(<NOTE\b[^>]*MidiNote="0"[^>]*?(?:/>|>\s*</NOTE>))\s*$', body)
+    if not m:
+        return melody
+    rest = m.group(2)
+    pad = melody[melody.rfind("\n", 0, j) + 1:j]
+    pad = pad if not pad.strip() else "  "
+    new_body = body[:m.start()] + "\n" + pad
+    return (melody[:j] + new_body + "</SENTENCE>\n" + pad + "<SENTENCE>\n" + pad + "  " + rest + "\n" + pad
+            + melody[i:])
 
 
 def melody_file(song_dir: Path) -> Path:

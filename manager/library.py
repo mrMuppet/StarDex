@@ -336,4 +336,91 @@ def build(cfg: dict) -> dict[int, dict]:
         if len(s["editions"]) > 1:
             s["editions"] = [e for e in s["editions"] if not e.startswith("unbekannt")]
         s["issues"] = quality.issues(s)
+    mark_duets(songs)
     return songs
+
+
+def _us_duet(txt: Path) -> bool:
+    t = read_text(txt)
+    return bool(re.search(r"^P ?1\s*$", t, re.M) and re.search(r"^P ?2\s*$", t, re.M))
+
+
+def mark_duets(songs: dict[int, dict]):
+    """s["duet"] = True for real duets with two different voices: UltraStar P1/P2 or a SingStar melody with two
+    <TRACK>s (a single track split into Solo 1/Solo 2 is SingStar's alternating mode, one voice). None = unknown
+    (PS2 songs: melody only inside the disc image). Cached by file and modification time (data/duet_cache.json)."""
+    import ss_to_us
+    cache_p = DATA / "duet_cache.json"
+    try:
+        cache = json.loads(cache_p.read_text("utf-8"))
+    except (OSError, ValueError):
+        cache = {}
+    new = {}
+
+    def check(p: Path, fn) -> bool | None:
+        try:
+            mt = p.stat().st_mtime
+        except OSError:
+            return None
+        hit = cache.get(str(p))
+        if hit and hit[0] == mt:
+            new[str(p)] = hit
+            return hit[1]
+        try:
+            v = fn(p)
+        except Exception:  # noqa: BLE001  unreadable file: unknown
+            return None
+        new[str(p)] = [mt, v]
+        return v
+
+    def melody(d: Path) -> Path | None:
+        for n in ("melody_1.xml", "melody_4.xml", "melody.xml"):
+            if (d / n).exists():
+                return d / n
+        return None
+
+    discs = {}
+
+    def ps2_duet(root: Path, sid: int) -> bool | None:
+        """PS2 disc (extracted folder): melody from PACK_EE.PAK or EE/export."""
+        pak = root / "PACK_EE.PAK"
+        stamp = root / "PACK_EE.PAK" if pak.exists() else root
+        key = f"{root}#{sid}"
+        try:
+            mt = stamp.stat().st_mtime
+        except OSError:
+            return None
+        hit = cache.get(key)
+        if hit and hit[0] == mt:
+            new[key] = hit
+            return hit[1]
+        try:
+            import ps2_to_ps4
+            if root not in discs:
+                discs[root] = ps2_to_ps4.Disc(root)
+            v = ss_to_us.is_duet(ps2_to_ps4.read_melody(discs[root].ee_file(sid, r"melody[_\d]*\.xml")))
+        except Exception:  # noqa: BLE001
+            return None
+        new[key] = [mt, v]
+        return v
+
+    for s in songs.values():
+        src, duet = s["sources"], None
+        us = src.get("ultrastar", {})
+        if us.get("txt"):
+            duet = check(Path(us["txt"]), _us_duet)
+        else:
+            dirs = [Path(src[k]["dir"]) for k in ("ps3disc", "ps3lib") if src.get(k, {}).get("dir")]
+            if src.get("ps4pkg"):
+                dirs.append(Path(src["ps4pkg"]["pack"]) / str(src["ps4pkg"]["id"]))
+            for d in dirs:
+                m = melody(d)
+                if m:
+                    duet = check(m, lambda p: ss_to_us.is_duet(ss_to_us.read_melody(p)))
+                    break
+            if duet is None and src.get("ps2", {}).get("iso"):
+                duet = ps2_duet(Path(src["ps2"]["iso"]), s["id"])
+        s["duet"] = duet
+    if new != cache:
+        DATA.mkdir(exist_ok=True)
+        cache_p.write_text(json.dumps(new), "utf-8")

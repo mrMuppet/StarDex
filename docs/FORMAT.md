@@ -44,7 +44,10 @@ Offen: Das Beispiel enthält nur einen Song. Wie mehrere Songs in einer `.chc` a
 - `MidiNote` ist absolut (MIDI); UltraStar-Pitch = MidiNote − 60.
 - `Bonus="Yes"` → Goldene Note (`*`); `FreeStyle="Yes"` → `F`; `Rap="Yes"` → `R`/`G`.
 - `<SENTENCE>` → Zeilenumbruch (`- <beat>`). `Singer="Solo 1|Solo 2|Group"` → Duett `P1`/`P2`/beide.
-- Silbentrennung: `"moun -"` + `"tain"` → Leerzeichen und Bindestrich entfernen, dann aneinanderhängen; `"-"` allein = Haltesilbe (UltraStar `~`).
+- Silbentrennung: `"moun -"` + `"tain"` → Leerzeichen und Bindestrich entfernen, dann aneinanderhängen; `"-"` allein = Haltesilbe (UltraStar `~`). Vor einer Haltesilbe steht **immer** `" -"`, auch wenn das Wort danach
+  endet („I -“ „-“ „love“); die Wortgrenze steht dann nicht in der Datei.
+- Duett mit zwei Stimmen: zwei `<TRACK Name="Player1|Player2" Artist=…>`, jede Spur mit eigenen Sätzen ab Zeit 0.
+  `Singer="Solo 1|Solo 2|Group"` auf einer Spur ist dagegen Wechselgesang derselben Melodie.
 - Ignorierbar (Stimmerkennung/Mix): `MARKER_S`, `MARKER_N`, `POINT`, `ADRS`, `LABEL`.
 
 ## Disc-Pack (`Pack0.psarc`, Songs ohne PKG, ab 02.10.)

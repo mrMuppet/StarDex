@@ -314,3 +314,102 @@ class PS3WriteJob(consoles.Job):
         st = super().state()
         st["unit"] = "Schritte"
         return st
+
+
+# ---------------------------------------------------------------- duet-mode crash of Toolbox songs
+def _solo_only(melody: str) -> bool:
+    """Single-track melody without a Solo 2 part: SingStar's duet/battle mode crashes on it (empty singer list)."""
+    return melody.count("<TRACK") < 2 and 'Singer="Solo 2"' not in melody
+
+
+_candidates: dict = {}
+
+
+def duet_fix_candidates(cfg: dict, cid: str) -> list[int]:
+    """Own (Toolbox) songs on this PS3 whose melody has no Solo 2 part, judged from the PC copy of the PS3 library
+    (checked again on the console before writing). Songs StarDex wrote itself already have the split."""
+    exp = library.path(cfg["ps3_export_dir"])
+    key = str(exp)
+    if key not in _candidates:
+        ids = set()
+        for d in exp.iterdir() if exp.is_dir() else []:
+            if d.name.isdigit() and int(d.name) >= 60000 and (d / "melody.xml").exists():
+                if _solo_only((d / "melody.xml").read_text("utf-8", errors="replace")):
+                    ids.add(int(d.name))
+        _candidates[key] = ids
+    on = set((consoles.load(cid) or {}).get("dirs", []))
+    done = set(store.load(f"duetfix_{cid}", {}).get("fixed", []))
+    written = {int(k) for k in store.load("ps3_written", {})}
+    return sorted((_candidates[key] & on) - done - written)
+
+
+def _decode(raw: bytes) -> tuple[str, str]:
+    m = re.match(rb'<\?xml[^>]*encoding="([^"]+)"', raw)
+    enc = m.group(1).decode() if m else "utf-8"
+    try:
+        return raw.decode(enc), enc
+    except (LookupError, UnicodeDecodeError):
+        return raw.decode("latin-1"), "latin-1"
+
+
+class DuetFixJob(consoles.Job):
+    """Give the melodies of Toolbox songs on the PS3 a Solo 1 / Solo 2 / Group split (ps3_to_ps4.add_duet_parts),
+    so SingStar's duet and battle modes no longer crash. Only melody.xml / melody_4.xml change; both are backed up
+    to data/backups/<console>-melody/ first. SingStar must be restarted."""
+
+    def __init__(self, cfg: dict, cid: str, ids: list[int]):
+        super().__init__(f"Duett-Absturz beheben: {len(ids)} Songs auf {consoles.name(cfg, cid)}")
+        self.cfg, self.cid, self.ids = cfg, cid, ids
+        self.cids = [cid]
+        self.total = len(ids)
+
+    def run(self):
+        sys.path.insert(0, str(TOOLS))
+        from ps3_to_ps4 import add_duet_parts
+        lk = _console_lock(self.cid)
+        if not lk.acquire(blocking=False):
+            self.current = "wartet auf die laufende Übertragung zu dieser PS3 …"
+            lk.acquire()
+        state = store.load(f"duetfix_{self.cid}", {"fixed": []})
+        c = consoles.get(self.cfg, self.cid)
+        ftp = consoles.RetryFtp(c, timeout=60)
+        ftp.on_wait = lambda t: setattr(self, "current", t)
+        try:
+            for sid in self.ids:
+                if self.cancelled:
+                    break
+                self.current = str(sid)
+                try:
+                    changed = []
+                    for name in ("melody_4.xml", "melody.xml"):
+                        path = f"{EXPORT}/{sid}/{name}"
+                        try:
+                            raw = ftp.do(lambda f: consoles.retr(f, path))
+                        except Exception:  # noqa: BLE001  file missing (older songs have only melody.xml)
+                            continue
+                        text, enc = _decode(raw)
+                        if not _solo_only(text):
+                            continue
+                        new = add_duet_parts(text).encode(enc, errors="xmlcharrefreplace")
+                        consoles.backup(f"{self.cid}-melody", f"{sid}_{name}", raw)
+                        ftp.do(lambda f: f.storbinary(f"STOR {path}", io.BytesIO(new)))
+                        if ftp.do(lambda f: consoles.retr(f, path)) != new:
+                            raise RuntimeError(f"{name}: Zurücklesen stimmt nicht")
+                        changed.append(name)
+                    self.done.append(f"{sid}: {', '.join(changed) or 'schon aufgeteilt'}")
+                    state["fixed"] = sorted(set(state["fixed"]) | {sid})
+                except Exception as e:  # noqa: BLE001  next song
+                    self.errors.append(f"{sid}: {type(e).__name__}: {e}")
+                self.done_bytes += 1
+        finally:
+            ftp.close()
+            lk.release()
+            store.save(f"duetfix_{self.cid}", state)
+            store.log("ps3-duetfix", f"{c['name']}: Duett-Aufteilung für {len(self.done)} Songs eingetragen"
+                      + (f", {len(self.errors)} Fehler" if self.errors else "") + " – SingStar neu starten",
+                      console=self.cid, songs=self.ids[:200])
+
+    def state(self) -> dict:
+        st = super().state()
+        st["unit"] = "Songs"
+        return st

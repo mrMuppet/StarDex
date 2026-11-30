@@ -47,7 +47,10 @@ SingStar liest die Song-ID aus dem **Paket-Label**: Zeichen 4–6 des 16-stellig
 
 1. **Ein Song pro Paket** (folgt aus der Label-Regel). Bei mehreren Songs zeigen alle die Vorschau des letzten.
 2. **Duett-Aufteilung ist Pflicht:** `melody_1.xml` braucht Zeilen mit `Singer="Solo 1"` **und** `"Solo 2"`, auch
-   bei Solo-Songs, sonst stürzt Battle-Duett ab. Die Konverter teilen an den PTM-Marken auf.
+   bei Solo-Songs, sonst stürzt Battle-Duett ab. Die Konverter teilen an den PTM-Marken auf. Wie bei offiziellen
+   Songs (338 von 340 mit Aufteilung) singen im letzten Abschnitt beide (`Group`), und die Schlusspause steht in einem
+   eigenen Satz (555 von 556). Seit 30.11.; vermutete Ursache der restlichen Duett-Abstürze bei UltraStar-Songs, die
+   vorher auf einem Solo-Abschnitt endeten (auf der Konsole noch zu bestätigen, Songs neu bauen).
 3. Keine Song- oder Interpreten-IDs doppelt vergeben.
 4. Vorschauvideos müssen H.264 sein (MPEG-4 Part 2 der PS3 bleibt schwarz).
 5. Paketdateien nur unter vollem Namen `EP9000-CUSA00033_00-<LABEL>.pkg` installieren – ein umbenanntes Paket hat
@@ -143,6 +146,12 @@ Breite, Frequenzband). Sonys Werte sind redaktionell gewählt und lassen sich ni
 Format: `karaoke-mister/docs/mister_song_format.md` (Formatversion 1). Umgewandelt wird nur am PC, der MiSTer
 dekodiert nur.
 
+- SingStar-Songs (`tools/ss_to_us.py`): 1 Tick = 1 UltraStar-Beat, `#BPM` = Tempo × Ticks pro Viertel / 4,
+  Tempowechsel über die absolute Zeit; `#AUDIO`/`#VIDEO` = `video.mp4` (Ton steckt im Video), `#VIDEOGAP:0`. Zwei
+  `<TRACK>`s → `P1`/`P2`. Wortgrenzen nach gehaltenen Noten: SingStar schreibt vor `"-"` immer `" -"` (10 450 Fälle),
+  ob das Wort weitergeht oder nicht („gla -“ „-“ „cial“ / „I -“ „-“ „love“). Getrennt wird nur, wenn beide Teile
+  bekannte Wörter sind und die Verbindung keins ist; Wortschatz aus den UltraStar-Texten und den eindeutigen Wörtern
+  der offiziellen Melodien (`data/ss_vocab.json`, ohne Toolbox-Songs mit kaputter Silbentrennung).
 - Ein Song bleibt ein UltraStar-Ordner. Neben die unveränderte `.txt` kommen `<stem>.mister.mpg` (aus `#VIDEO`) und,
   wenn das Audio nicht MP3/Ogg Vorbis ist, `<stem>.mister.ogg`. Der MiSTer sucht Audio in der Reihenfolge
   `.mister.ogg` → `.mister.mp3` → Originaldatei, Video `.mister.mpg` → Original-`.mpg`.

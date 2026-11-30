@@ -126,6 +126,7 @@ def merged() -> list[dict]:
     for s in songs().values():
         row = {k: s[k] for k in ("id", "ps3_id", "label", "artist", "title", "meta", "dupes", "editions", "issues")}
         row["sources"] = sorted(s["sources"])
+        row["duet"] = s.get("duet")
         row["cover"] = covers.available(s)
         row["new"] = s["id"] < 0
         p = s["pkg"]
@@ -154,7 +155,8 @@ def merged() -> list[dict]:
         if misters:
             mname = mister.folder_name(s)
             for cid, folders, mstate in misters:
-                on[cid] = ("yes" if mname in folders else "na" if not mname
+                on[cid] = ("yes" if mname in folders
+                           else ("nopkg" if "ps2" in s["sources"] else "na") if not mname
                            else "failed" if mstate.get(str(s["id"]), {}).get("error") else "no")
         row["on"] = on
         row["mister"] = bool(mister.source(s))
@@ -245,6 +247,7 @@ def consoles_info() -> list[dict]:
                 x["songs"] = len(d["dirs"])
                 by3 = {s["ps3_id"]: s["id"] for s in songs().values() if s.get("ps3_id") and ps3write.ps3_source(s)}
                 x["unlisted"] = [by3[i] for i in d.get("unlisted", []) if i in by3]  # library ids, ready to enter
+                x["duetfix"] = len(ps3write.duet_fix_candidates(cfg, cid))
         out.append(x)
     return out
 
@@ -364,6 +367,9 @@ def media_dir(s: dict, kind: str, extract: bool = True) -> Path | None:
     return None
 
 
+mister.extract_pkg = lambda s: media_dir(s, "pkg")  # SingStar songs only in our PS4 package (PS2 discs)
+
+
 @app.get("/api/media/<int:sid>/<kind>")
 def api_media(sid, kind):
     p = media_path(song_or_404(sid), kind)
@@ -471,6 +477,7 @@ def start_deploy(cid: str, ids: list[int]) -> int | None:
         if not items:
             return None
         job = mister.ExportJob(cfg, cid, items)
+        job.library = ss
         job.after = reload_pc
         return job.start().id
     if c["type"] == "ps4":
@@ -864,6 +871,20 @@ def fetch_userdata(console: str):
 consoles.on_scan.append(fetch_userdata)
 
 
+@app.post("/api/ps3/duetfix")
+def api_ps3_duetfix():
+    """Toolbox songs without a Solo 2 part crash SingStar's duet/battle mode: write the split melodies."""
+    cid = request.get_json(force=True).get("console")
+    if cid not in console_ids() or consoles.get(cfg, cid)["type"] != "ps3":
+        abort(404)
+    ids = ps3write.duet_fix_candidates(cfg, cid)
+    if not ids:
+        return jsonify(ok=False, error="Keine betroffenen Songs auf dieser PS3"), 400
+    if deploy_busy(cid):
+        return jsonify(ok=False, error="Für diese PS3 läuft schon ein Auftrag"), 409
+    return jsonify(ok=True, job=ps3write.DuetFixJob(cfg, cid, ids).start().id)
+
+
 @app.post("/api/ps3/fixer")
 def api_fixer():
     cid = request.args.get("console") or "ps3"
@@ -1036,6 +1057,7 @@ def api_mister_export():
     jobs = []
     for cid in cids:
         job = mister.ExportJob(cfg, cid, items, restart=b.get("restart", True))
+        job.library = ss
         job.after = reload_pc
         jobs.append(job.start().id)
     if not jobs:
@@ -1183,7 +1205,7 @@ def api_history():
 
 if __name__ == "__main__":
     settings_apply()
-    port = cfg.get("http_port", 5077)
+    port = int(os.environ.get("PORT") or cfg.get("http_port", 5077))  # PORT: set by preview tools
     consoles.monitor(cfg, interval=10)
     usdbupdates.background(cfg, on_found=reload_pc)
     threading.Thread(target=songs, daemon=True).start()

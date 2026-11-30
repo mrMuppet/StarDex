@@ -164,7 +164,7 @@ pre.log{max-height:340px;overflow:auto;background:var(--nobg);padding:10px;borde
   <p class="mute" style="font-size:12px;margin-top:0">Beliebig viele PS3 und PS4 – oder nur eine Konsole. PS4: GoldHEN-FTP (Port 2121), PS3: webMAN-FTP (Port 21). Nicht aktive Konsolen werden weder überwacht noch angezeigt; ihre gelesenen Daten bleiben erhalten.</p>
   <div id="scons"></div>
   <div class="row"><button class="small" id="sadd4">+ PS4</button><button class="small" id="sadd3">+ PS3</button><button class="small" id="saddm">+ MiSTer</button></div>
-  <p class="mute" style="font-size:12px">MiSTer (StarCore-Karaoke): FTP (Port 21, Benutzer root), Songs in <code>/media/fat/karaoke/songs</code>. Nur UltraStar-Songs; sie werden am PC umgewandelt.</p>
+  <p class="mute" style="font-size:12px">MiSTer (StarCore-Karaoke): FTP (Port 21, Benutzer root), Songs in <code>/media/fat/karaoke/songs</code>. SingStar-Songs werden am PC ins UltraStar-Format umgewandelt.</p>
   <p class="mute" style="font-size:12px">Installation (PS4): <b>PKG</b> = Pakete nach <code>/data/pkg</code>, installieren mit dem Paket-Installer von GoldHEN (ganzer Ordner auf einmal, kein Größenlimit). <b>Disc-Pack</b> = ohne PKG über den GoldHEN-Spielpatch (Konsolen-Kasten → „Disc-Lader einrichten“); alle Songs in einer Datei unter <code>/user/av_contents/video/ss</code> (Verweis aus <code>download0</code>), ohne Größenlimit, jederzeit übertragbar; wirksam nach Neustart von SingStar.</p>
   <div class="form"><label>Videos im Disc-Pack</label><select id="sdcrf"><option value="">Original</option><option value="24">verkleinert (CRF 24, ca. 40–60 MB je Song)</option><option value="28">stark verkleinert (CRF 28)</option></select></div>
   <h3>Gesangstrennung</h3>
@@ -206,7 +206,7 @@ let data={songs:[]},sel=new Set(),sortK='artist',sortDir=1,card='',tab='lib';
 const SRC={ultrastar:'UltraStar',ps3disc:'PS3-Disc',ps3lib:'PS3',ps2:'PS2',ps4pkg:'PS4-Paket'};
 const ST={installed:['installiert','ok'],pending:['wartet','warn'],no:['fehlt','no'],yes:['vorhanden','ok'],
   disc:['im Disc-Pack','ok'],queued:['vorgemerkt','warn'],leaving:['wird entfernt','warn'],
-  na:['kein UltraStar','mute'],failed:['Fehler','bad']};
+  na:['nicht möglich','mute'],nopkg:['erst Paket bauen','warn'],failed:['Fehler','bad']};
 const HAVE4=['installed','disc','queued'];  // on a PS4 or on its way there
 /* consoles: any number of PS3/PS4 (settings); a song row has on = {console id: state} */
 const conAll=()=>data.consoles||[];
@@ -238,7 +238,7 @@ function buildFilters(){
   const fc=conAct();
   keep('#fuse','<option value="">Alle Songs</option><option value="fav">★ Favoriten (irgendwo)</option>'
     +(fc.length>1?'<option value="favall">★ Favorit auf allen Konsolen</option>'+fc.map(c=>`<option value="fav:${c.id}">★ Favorit auf ${esc(c.name)}</option>`).join(''):'')
-    +'<option value="sung">schon gesungen</option><option value="never">nie gesungen</option>');
+    +'<option value="sung">schon gesungen</option><option value="never">nie gesungen</option><option value="duet">Duette (zwei Stimmen)</option><option value="solo">keine Duette</option>');
   $('#libhead').innerHTML='<th><input type="checkbox" id="all" title="alle angezeigten Songs auswählen"></th><th></th><th data-k="artist">Interpret</th><th data-k="title">Titel</th><th data-k="ed">Edition</th><th data-k="id">ID</th><th data-k="src">Quelle</th><th data-k="mb">Paket</th><th data-k="plays" title="wie oft gesungen (alle Konsolen)">Gesungen</th>'
     +conRead().map(c=>`<th data-k="c:${c.id}">${esc(c.name)}</th>`).join('');
   }
@@ -290,6 +290,7 @@ function useOk(s,u){const f=s.user?.fav||{},p=s.user?.plays||0;if(!u)return true
   if(u==='fav')return Object.keys(f).length>0;
   if(u==='favall')return conAct().every(c=>f[c.id]);
   if(u.startsWith('fav:'))return !!f[u.slice(4)];
+  if(u==='duet')return s.duet===true;if(u==='solo')return s.duet===false;
   return u==='sung'?p>0:u==='never'?!p&&!s.only_console:true}
 function filtered(){
   const q=norm($('#q').value.trim()),fs=$('#fsrc').value,fe=$('#fed').value,fc=$('#fcon').value;
@@ -308,7 +309,7 @@ const dateD=ns=>ns?new Date(ns/1e6).toLocaleDateString(LOC()):'';
 const playsB=s=>s.user?.plays?`<span title="zuletzt ${dateD(s.user.last)}${s.user.best?' · Bestwert '+s.user.best.toLocaleString(LOC()):''}">${s.user.plays}×</span>`:'<span class="mute">–</span>';
 const stars=r=>'★'.repeat(Math.floor(r||0))+((r||0)%1?'½':'');
 const covI=s=>s.cover?`<img class="cov" loading="lazy" src="/api/cover/${s.id}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'cov'}))">`:'<span class="cov"></span>';
-function flags(s){let f='';if(s.new)f+=' <span class="b warn">neu</span>';if(s.dupe_state==='remove')f+=' <span class="b bad">entfernen</span>';
+function flags(s){let f='';if(s.duet)f+=' <span class="b src-ps3lib" title="Duett mit zwei verschiedenen Stimmen (UltraStar P1/P2 bzw. SingStar mit zwei Spuren)">Duett</span>';if(s.new)f+=' <span class="b warn">neu</span>';if(s.dupe_state==='remove')f+=' <span class="b bad">entfernen</span>';
   else if(s.dupe_state==='undecided')f+=' <span class="b warn" title="ID '+s.dupes.join(', ')+'">Dublette?</span>';
   if(s.issues.some(i=>i.level==='error'))f+=` <span class="b bad" title="${esc(s.issues.map(i=>i.text).join('\n'))}">!</span>`;return f}
 function renderLib(){
@@ -475,11 +476,16 @@ async function renderCons(){
     :(c.time?`<dl class="form"><dt>Gelesen</dt><dd>${ago(c.time)}</dd><dt>Song-Ordner</dt><dd>${c.songs}</dd><dt>Frei</dt><dd>${c.free!=null?gb(c.free):'<span class="mute">nicht ermittelbar</span>'}</dd></dl>`:'<p class="mute">Noch nicht gelesen.</p>')
       +(c.unlisted?.length?`<h3 class="lvl-warn">Nicht eingetragen</h3><p>${c.unlisted.length} Songs liegen auf der PS3, fehlen aber in der Songliste – SingStar zeigt sie nicht (Übertragung wurde abgebrochen). Beim Eintragen werden vorhandene Dateien übersprungen, das geht schnell.</p><button class="primary" data-unl="${c.id}">${c.unlisted.length} Songs eintragen</button>`:'')
       +(c.queued?`<h3>Vorgemerkt</h3><p>${c.queued} neue Songs warten auf die Übertragung. Die PS3 wird nie automatisch beschrieben oder gelesen (stört SingStar) – übertragen, wenn gerade niemand singt.</p><button class="primary" data-drun="${c.id}">Vorgemerkte übertragen</button>`:'')
+      +(c.duetfix?`<h3 class="lvl-warn">Duett-Absturz</h3><p>${c.duetfix} eigene Songs (Toolbox) haben keinen Teil für Sänger 2 – SingStar stürzt ab, wenn sie im Duett- oder Battle-Modus geöffnet werden. Die Reparatur teilt die Zeilen wie bei offiziellen Songs auf (Solo 1 / Solo 2 / gemeinsam); nur <code>melody.xml</code> und <code>melody_4.xml</code> ändern sich, beide werden vorher gesichert.</p><button class="primary" data-dfix="${c.id}">${c.duetfix} Songs reparieren</button>`:'')
       +`<h3>Prüfen</h3><p class="mute">SingStar Fixer: prüft die Song-XMLs auf der PS3 (nur lesen, nichts wird geändert).</p><button data-fixer="${c.id}">PS3 prüfen</button>`)+'</div>').join('')
     ||'<p class="mute">Keine Konsole eingerichtet. In den Einstellungen PS3 oder PS4 hinzufügen.</p>';
   $('#conboxes').onclick=async e=>{
     const un=e.target.closest('[data-unl]');
     if(un){const c=conAll().find(x=>x.id===un.dataset.unl);const r=await api('/api/ps3/write',{method:'POST',body:{ids:c.unlisted,consoles:[c.id]}});r.ok?watch(r.job):$('#msg').textContent=r.error;return}
+    const df=e.target.closest('[data-dfix]');
+    if(df){const c=conAll().find(x=>x.id===df.dataset.dfix);
+      if(!await ask(`<h3>Duett-Absturz beheben?</h3><p>${esc(c.name)}: ${c.duetfix} Songs bekommen eine Duett-Aufteilung in <code>melody.xml</code> / <code>melody_4.xml</code> (vorher gesichert in <code>manager/data/backups/</code>). Videos und Songlisten bleiben unverändert. Nicht übertragen, während gesungen wird; danach SingStar neu starten.</p>`,'Reparieren'))return;
+      const r=await api('/api/ps3/duetfix',{method:'POST',body:{console:c.id}});r.ok?watch(r.job):$('#msg').textContent=r.error;return}
     const dr=e.target.closest('[data-drun]');
     if(dr){const r=await api('/api/deploy/run',{method:'POST',body:{console:dr.dataset.drun}});r.ok?watch(r.job):$('#msg').textContent=r.error;load();return}
     const mr=e.target.closest('[data-mrestart]');
@@ -633,10 +639,10 @@ const restartBox=tg=>`<p><label><input type="checkbox" id="mrestart" checked> da
 async function misterExport(ss){
   const tg=conOf('mister');if(!tg.length){$('#msg').textContent='Kein MiSTer eingerichtet (Einstellungen).';return}
   const ok=ss.filter(s=>s.mister),no=ss.length-ok.length,have=ok.filter(s=>tg.some(c=>s.on?.[c.id]==='yes')).length;
-  if(!ok.length){$('#msg').textContent='Keine UltraStar-Songs ausgewählt – der MiSTer spielt nur UltraStar-Songs.';return}
-  if(!await ask(`<h3>${ok.length} Songs auf den MiSTer übertragen?</h3><p>Die Songs werden am PC umgewandelt (Video MPEG-1 640×360, Audio nur wenn nötig nach Ogg Vorbis) und nach <code>${esc(tg[0].root)}</code> übertragen. Die <code>.txt</code> bleibt unverändert, das Originalvideo wird nicht übertragen. Schon umgewandelte, unveränderte Songs gehen schnell.</p>`
+  if(!ok.length){$('#msg').textContent='Keine übertragbaren Songs ausgewählt (PS2-Songs brauchen zuerst ein PS4-Paket).';return}
+  if(!await ask(`<h3>${ok.length} Songs auf den MiSTer übertragen?</h3><p>Die Songs werden am PC umgewandelt (SingStar-Songs zuerst ins UltraStar-Format, Video MPEG-1 640×360, Audio nur wenn nötig nach Ogg Vorbis) und nach <code>${esc(tg[0].root)}</code> übertragen. Die <code>.txt</code> bleibt unverändert, das Originalvideo wird nicht übertragen. Schon umgewandelte, unveränderte Songs gehen schnell.</p>`
     +(have?`<p class="mute">${have} davon sind schon auf dem MiSTer – sie werden aktualisiert (nur geänderte Dateien).</p>`:'')
-    +(no?`<p class="b warn">${no} ausgewählte Songs haben keine UltraStar-Quelle und werden übersprungen.</p>`:'')
+    +(no?`<p class="b warn">${no} ausgewählte Songs werden übersprungen (PS2-Songs ohne PS4-Paket: erst bauen).</p>`:'')
     +(tg.every(c=>c.pass_set)?'':'<p class="err">Für den MiSTer ist kein FTP-Passwort gespeichert (Einstellungen → Konsolen).</p>')
     +targetBoxes(tg)+restartBox(tg),'Übertragen'))return;
   const r=await api('/api/mister/export',{method:'POST',body:{ids:ok.map(s=>s.id),consoles:readTargets(tg),restart:!!$('#mrestart')?.checked}});

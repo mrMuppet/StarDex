@@ -290,8 +290,9 @@ def main_txt(folder: Path) -> tuple[Path, dict] | None:
 
 
 def convert(src: Path, out: Path, lufs: float | None = None, force: bool = False, log=print,
-            progress=None, cancelled=None, txt: Path | None = None) -> dict:
-    """Convert one UltraStar folder into out (the song's own folder); txt = the song file (default main_txt).
+            progress=None, cancelled=None, txt: Path | None = None, media: Path | None = None) -> dict:
+    """Convert one UltraStar folder into out (the song's own folder); txt = the song file (default main_txt),
+    media = folder of the audio/video files if not the .txt folder (SingStar songs converted by ss_to_us.py).
     Returns
     {"files": [relative paths to transfer], "notes": [...], "warnings": [...]}. Raises SongError if the song
     cannot play on the MiSTer (no audio, invalid name, ffmpeg error) and Cancelled."""
@@ -326,7 +327,7 @@ def convert(src: Path, out: Path, lufs: float | None = None, force: bool = False
         if _copy(t, out / t.name):
             notes.append(f"{t.name} kopiert")
         aref = h.get("AUDIO") or h.get("MP3", "")
-        a = resolve(src, aref)
+        a = resolve(media or src, aref)
         if not a:
             raise SongError(f"Audiodatei „{aref}“ nicht gefunden" if aref else "kein #AUDIO/#MP3 in der .txt")
         ext = Path(aref).suffix.lower()
@@ -342,7 +343,7 @@ def convert(src: Path, out: Path, lufs: float | None = None, force: bool = False
             jobs.append(("audio", a, rel, {"lufs": lufs}, why))
         vref = h.get("VIDEO", "")
         if vref:
-            v = resolve(src, vref)
+            v = resolve(media or src, vref)
             if not v:
                 warnings.append(f"Video „{vref}“ nicht gefunden – läuft mit schwarzem Hintergrund")
             else:

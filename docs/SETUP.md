@@ -46,7 +46,7 @@ Empfohlen ist die PS3 (SingStar hat dort weniger Verzögerung, Übertragung ohne
 
 - MiSTer mit installiertem StarCore (`/media/fat/karaoke/`, `/media/fat/Scripts/starcore.sh`).
 - In StarDex unter Einstellungen → Konsolen „+ MiSTer“: IP und root-Passwort eintragen. Übertragen wird per FTP,
-  der Neustart von StarCore danach per SSH. Nur UltraStar-Songs; ffmpeg wandelt sie am PC um.
+  der Neustart von StarCore danach per SSH. UltraStar- und SingStar-Songs (PS2 nur mit PS4-Paket); ffmpeg wandelt sie am PC um.
 
 ## Zusatzprogramme
 
