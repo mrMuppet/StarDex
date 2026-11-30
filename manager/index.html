@@ -145,6 +145,8 @@ pre.log{max-height:340px;overflow:auto;background:var(--nobg);padding:10px;borde
   <button id="build">PS4-Pakete bauen</button>
   <button class="primary" id="upload">Auf PS4 hochladen (/data/pkg)</button>
   <button id="ps3w">Auf PS3 übertragen</button>
+  <button id="misterb">Auf MiSTer übertragen</button>
+  <button id="misterrm" class="danger">Vom MiSTer entfernen</button>
   <button id="pullb">Auf den PC holen</button>
   <button id="clear">Auswahl aufheben</button></div>
   <div class="job" id="jobhead" hidden><b id="jobsum"></b><button class="small" id="jobclear">fertige ausblenden</button><button class="small" id="jobfold" title="Aufträge ein-/ausklappen">▾ einklappen</button></div>
@@ -161,7 +163,8 @@ pre.log{max-height:340px;overflow:auto;background:var(--nobg);padding:10px;borde
   <h3>Konsolen</h3>
   <p class="mute" style="font-size:12px;margin-top:0">Beliebig viele PS3 und PS4 – oder nur eine Konsole. PS4: GoldHEN-FTP (Port 2121), PS3: webMAN-FTP (Port 21). Nicht aktive Konsolen werden weder überwacht noch angezeigt; ihre gelesenen Daten bleiben erhalten.</p>
   <div id="scons"></div>
-  <div class="row"><button class="small" id="sadd4">+ PS4</button><button class="small" id="sadd3">+ PS3</button></div>
+  <div class="row"><button class="small" id="sadd4">+ PS4</button><button class="small" id="sadd3">+ PS3</button><button class="small" id="saddm">+ MiSTer</button></div>
+  <p class="mute" style="font-size:12px">MiSTer (StarCore-Karaoke): FTP (Port 21, Benutzer root), Songs in <code>/media/fat/karaoke/songs</code>. Nur UltraStar-Songs; sie werden am PC umgewandelt.</p>
   <p class="mute" style="font-size:12px">Installation (PS4): <b>PKG</b> = Pakete nach <code>/data/pkg</code>, installieren mit dem Paket-Installer von GoldHEN (ganzer Ordner auf einmal, kein Größenlimit). <b>Disc-Pack</b> = ohne PKG über den GoldHEN-Spielpatch (Konsolen-Kasten → „Disc-Lader einrichten“); alle Songs in einer Datei unter <code>/user/av_contents/video/ss</code> (Verweis aus <code>download0</code>), ohne Größenlimit, jederzeit übertragbar; wirksam nach Neustart von SingStar.</p>
   <div class="form"><label>Videos im Disc-Pack</label><select id="sdcrf"><option value="">Original</option><option value="24">verkleinert (CRF 24, ca. 40–60 MB je Song)</option><option value="28">stark verkleinert (CRF 28)</option></select></div>
   <h3>Gesangstrennung</h3>
@@ -184,6 +187,10 @@ pre.log{max-height:340px;overflow:auto;background:var(--nobg);padding:10px;borde
   <p class="mute" style="font-size:12px;margin:2px 0 6px">An: schneller beim erneuten Übertragen, braucht Speicherplatz. Aus: nach dem Übertragen auf die PS3 wieder löschen und bei Bedarf neu erzeugen.</p>
   <div class="form"><label>Ordner</label><input id="s3dir"></div>
   <p class="mute" style="font-size:12px" id="s3use"></p>
+  <h3>MiSTer-Fassungen</h3>
+  <p class="mute" style="font-size:12px;margin-top:0">Für den MiSTer umgewandelte Songs (UltraStar-Ordner mit <code>*.mister.mpg</code> / <code>*.mister.ogg</code>, ohne Originalvideo). Sie bleiben am PC, damit eine erneute Übertragung schnell geht; der UltraStar-Ordner selbst wird nie verändert.</p>
+  <div class="form"><label>Ordner</label><input id="smdir"></div>
+  <label class="row"><input type="checkbox" id="smnorm"> Lautheit angleichen (−14 LUFS, Audio wird dann immer nach Ogg Vorbis umgewandelt)</label>
   <h3>Zusatzprogramme</h3>
   <p class="mute" style="font-size:12px;margin-top:0">Nur nötig für die jeweilige Funktion. PkgTool, scee_london und IPUenc lädt StarDex selbst von GitHub (feste Version, Prüfsumme geprüft); den Rest bitte selbst installieren.</p>
   <div id="stools"></div>
@@ -198,7 +205,8 @@ const $=s=>document.querySelector(s);
 let data={songs:[]},sel=new Set(),sortK='artist',sortDir=1,card='',tab='lib';
 const SRC={ultrastar:'UltraStar',ps3disc:'PS3-Disc',ps3lib:'PS3',ps2:'PS2',ps4pkg:'PS4-Paket'};
 const ST={installed:['installiert','ok'],pending:['wartet','warn'],no:['fehlt','no'],yes:['vorhanden','ok'],
-  disc:['im Disc-Pack','ok'],queued:['vorgemerkt','warn'],leaving:['wird entfernt','warn']};
+  disc:['im Disc-Pack','ok'],queued:['vorgemerkt','warn'],leaving:['wird entfernt','warn'],
+  na:['kein UltraStar','mute'],failed:['Fehler','bad']};
 const HAVE4=['installed','disc','queued'];  // on a PS4 or on its way there
 /* consoles: any number of PS3/PS4 (settings); a song row has on = {console id: state} */
 const conAll=()=>data.consoles||[];
@@ -225,7 +233,7 @@ function renderHead(){
 }
 function buildFilters(){
   const keep=(q,html)=>{const el=$(q),v=el.value;el.innerHTML=html;if([...el.options].some(o=>o.value===v))el.value=v};
-  keep('#fcon','<option value="">Alle Konsolen</option>'+conRead().map(c=>(c.type==='ps4'?[['installed','installiert'],...(c.disc?[['disc','im Disc-Pack'],['queued','vorgemerkt']]:[['pending','wartet in /data/pkg']]),['no','fehlt']]:[['yes','vorhanden'],['no','fehlt']])
+  keep('#fcon','<option value="">Alle Konsolen</option>'+conRead().map(c=>(c.type==='ps4'?[['installed','installiert'],...(c.disc?[['disc','im Disc-Pack'],['queued','vorgemerkt']]:[['pending','wartet in /data/pkg']]),['no','fehlt']]:c.type==='mister'?[['yes','vorhanden'],['no','fehlt'],['failed','Export fehlgeschlagen']]:[['yes','vorhanden'],['no','fehlt']])
     .map(([v,l])=>`<option value="${c.id}:${v}">${esc(c.name)}: ${l}</option>`).join('')).join(''));
   const fc=conAct();
   keep('#fuse','<option value="">Alle Songs</option><option value="fav">★ Favoriten (irgendwo)</option>'
@@ -271,7 +279,7 @@ function CARDS(){
     if(k.type==='ps4'&&k.disc)c.push([`disc:${k.id}`,`${k.name}: im Disc-Pack`,s=>v(s)==='disc'],[`queued:${k.id}`,`${k.name}: vorgemerkt`,s=>v(s)==='queued'||v(s)==='leaving']);
     if(k.type==='ps4')c.push([`in:${k.id}`,`${k.name}: installiert`,s=>v(s)==='installed'],[`wait:${k.id}`,`${k.name}: wartet auf Installation`,s=>v(s)==='pending'],
       [`miss:${k.id}`,`${k.name}: fehlt (Paket fertig)`,s=>v(s)==='no'&&s.pkg&&s.dupe_state!=='remove']);
-    else c.push([`in:${k.id}`,`${k.name}: vorhanden`,s=>v(s)==='yes'],[`miss:${k.id}`,`${k.name}: fehlt`,s=>v(s)==='no'])}
+    else c.push([`in:${k.id}`,`${k.name}: vorhanden`,s=>v(s)==='yes'],[`miss:${k.id}`,`${k.name}: fehlt`,s=>v(s)==='no'||v(s)==='failed'])}
   return c.concat([
    ['remove','zum Entfernen markiert',s=>s.dupe_state==='remove'&&onAny(s,'installed','yes')],
    ['nopkg','ohne PS4-Paket',s=>!s.pkg&&!s.only_console],
@@ -443,9 +451,18 @@ document.addEventListener('click',async e=>{
 });
 
 /* ---------- Konsolen ---------- */
+function misterBox(c){
+  return (c.time?`<dl class="form"><dt>Gelesen</dt><dd>${ago(c.time)}</dd><dt>Songs</dt><dd>${c.songs}${c.foreign?` <span class="mute">(davon ${c.foreign} nicht aus dieser Bibliothek)</span>`:''}</dd><dt>Frei</dt><dd>${c.free!=null?gb(c.free):'<span class="mute">nicht ermittelbar (SSH)</span>'}</dd>`
+      +(c.failed?`<dt>Fehler</dt><dd class="lvl-warn">${c.failed} Songs beim letzten Export fehlgeschlagen (Bibliothek → Filter „Export fehlgeschlagen“)</dd>`:'')+'</dl>'
+      :`<p class="mute">Noch nicht gelesen.${c.pass_set?'':' Zuerst in den Einstellungen das FTP-Passwort eintragen.'}</p>`)
+    +`<p class="mute">Songordner <code>${esc(c.root)}</code> · FTP als ${esc(c.user)}${c.pass_set?'':' · <span class="err">kein Passwort gespeichert</span>'}</p>`
+    +(c.queued?`<h3>Vorgemerkt</h3><p>${c.queued} neue Songs warten auf die Übertragung (nie automatisch, weil danach StarCore neu startet).</p><button class="primary" data-drun="${c.id}">Vorgemerkte übertragen</button>`:'')
+    +`<h3>Neustart</h3><p class="mute">Die Karaoke-App liest die Songs nur beim Start. Nach einer Übertragung startet StarDex sie per SSH neu (<code>/media/fat/Scripts/starcore.sh</code>, mit demselben root-Passwort).</p>`
+    +(c.time?`<p><span>SSH:</span> ${c.ssh?'<span class="lvl-info">Anmeldung klappt</span>':'<span class="lvl-warn">Anmeldung hat beim letzten Lesen nicht geklappt</span>'}</p>`:'')
+    +(c.pass_set?`<div class="row"><button data-mrestart="${c.id}">StarCore jetzt neu starten</button></div>`:'')}
 async function renderCons(){
   $('#conboxes').innerHTML=conAct().map(c=>`<div class="box pad"><h2><span class="dot ${c.online?'on':''}" style="display:inline-block"></span> ${esc(c.name)} <small class="mute">${c.type.toUpperCase()} · ${esc(c.host)}:${c.port}</small></h2>`
-    +(c.type==='ps4'?(c.time?`<dl class="form"><dt>Gelesen</dt><dd>${ago(c.time)}</dd><dt>Installiert</dt><dd>${c.installed} Songs</dd><dt>In /data/pkg</dt><dd>${c.pending} Pakete</dd><dt>Frei (/data)</dt><dd>${c.free!=null?gb(c.free):'<span class="mute">vom FTP-Server nicht gemeldet</span>'}</dd></dl>
+    +(c.type==='mister'?misterBox(c):c.type==='ps4'?(c.time?`<dl class="form"><dt>Gelesen</dt><dd>${ago(c.time)}</dd><dt>Installiert</dt><dd>${c.installed} Songs</dd><dt>In /data/pkg</dt><dd>${c.pending} Pakete</dd><dt>Frei (/data)</dt><dd>${c.free!=null?gb(c.free):'<span class="mute">vom FTP-Server nicht gemeldet</span>'}</dd></dl>
       ${c.disc?`<h3>Disc-Pack (ohne PKG)</h3><dl class="form"><dt>Songs</dt><dd>${c.disc.uploaded} übertragen${c.disc.pending?`, <span class="lvl-warn">Änderungen offen (${c.disc.songs} gewünscht)</span>`:''}</dd>
         <dt>Größe</dt><dd>${c.disc.size!=null?Math.round(c.disc.size/2**20)+' MB':'–'}</dd><dt>Zuletzt</dt><dd>${c.disc.time?ago(c.disc.time):'noch nie'}</dd></dl>
         <p class="mute">Übertragen geht, sobald die PS4 erreichbar ist (SingStar muss nicht laufen); offene Änderungen werden dann automatisch übertragen. Danach SingStar neu starten.</p>
@@ -465,6 +482,10 @@ async function renderCons(){
     if(un){const c=conAll().find(x=>x.id===un.dataset.unl);const r=await api('/api/ps3/write',{method:'POST',body:{ids:c.unlisted,consoles:[c.id]}});r.ok?watch(r.job):$('#msg').textContent=r.error;return}
     const dr=e.target.closest('[data-drun]');
     if(dr){const r=await api('/api/deploy/run',{method:'POST',body:{console:dr.dataset.drun}});r.ok?watch(r.job):$('#msg').textContent=r.error;load();return}
+    const mr=e.target.closest('[data-mrestart]');
+    if(mr){if(!await ask('<h3>StarCore neu starten?</h3><p>Lädt den StarCore-Core neu und startet die Karaoke-App; ein laufender Core oder Song wird beendet.</p>','Neu starten'))return;
+      mr.disabled=true;const r=await api('/api/mister/restart',{method:'POST',body:{console:mr.dataset.mrestart}});mr.disabled=false;
+      $('#msg').textContent=r.ok?'StarCore neu gestartet':r.error;return}
     const nd=e.target.closest('[data-nodlg]'),cl=e.target.closest('[data-cleanup]'),fx=e.target.closest('[data-fixer]'),ds=e.target.closest('[data-dsetup]'),du=e.target.closest('[data-dup]');
     if(nd){const on=nd.dataset.on==='1';
       if(on&&!await ask(`<h3>Fehlermeldung beim Start ausblenden?</h3><p>Trägt den GoldHEN-Spielpatch „No online check error at startup“ für SingStar (v01.10) in <code>/data/GoldHEN/patches/xml/CUSA00033.xml</code> ein und schaltet ihn ein (vorhandene Datei wird vorher gesichert). SingStar öffnet dann keine System-Fehlermeldungen mehr (offline sind das nur PSN-/Netzfehler); die Kacheln „OFFLINE“ bleiben. Voraussetzung: Plugin <code>game_patch.prx</code> und in GoldHEN eingeschalteter Plugin-Lader. Danach SingStar neu starten.</p>`,'Ausblenden'))return;
@@ -598,11 +619,33 @@ function updBar(){
   const oc=ss.filter(s=>s.only_console).length;$('#pullb').hidden=!oc;$('#pullb').textContent=`${oc} auf den PC holen`;
   const p3=ss.filter(s=>s.ps3src).length;$('#ps3w').disabled=!p3;$('#ps3w').textContent=p3?`${p3} auf PS3 übertragen`:'Auf PS3 übertragen';
   $('#ps3w').hidden=!conOf('ps3').length;$('#upload').hidden=!conOf('ps4').length;
+  const mi=ss.filter(s=>s.mister).length,mo=ss.filter(s=>conOf('mister').some(c=>s.on?.[c.id]==='yes')).length;
+  $('#misterb').hidden=!conOf('mister').length;$('#misterb').disabled=!mi;$('#misterb').textContent=mi?`${mi} auf MiSTer übertragen`:'Auf MiSTer übertragen';
+  $('#misterrm').hidden=!mo;$('#misterrm').textContent=`${mo} vom MiSTer entfernen`;
   $('#selrow').hidden=!ss.length;
   $('#bar').classList.toggle('show',ss.length>0||$('#jobs').children.length>0);
 }
 $('#upload').onclick=()=>uploadSel();
 $('#ps3w').onclick=()=>ps3Write(data.songs.filter(s=>sel.has(s.id)));
+$('#misterb').onclick=()=>misterExport(data.songs.filter(s=>sel.has(s.id)));
+$('#misterrm').onclick=()=>misterRemove(data.songs.filter(s=>sel.has(s.id)));
+const restartBox=tg=>`<p><label><input type="checkbox" id="mrestart" checked> danach StarCore neu starten (beendet einen laufenden Core; die Karaoke-App liest neue Songs nur beim Start)</label></p>`;
+async function misterExport(ss){
+  const tg=conOf('mister');if(!tg.length){$('#msg').textContent='Kein MiSTer eingerichtet (Einstellungen).';return}
+  const ok=ss.filter(s=>s.mister),no=ss.length-ok.length,have=ok.filter(s=>tg.some(c=>s.on?.[c.id]==='yes')).length;
+  if(!ok.length){$('#msg').textContent='Keine UltraStar-Songs ausgewählt – der MiSTer spielt nur UltraStar-Songs.';return}
+  if(!await ask(`<h3>${ok.length} Songs auf den MiSTer übertragen?</h3><p>Die Songs werden am PC umgewandelt (Video MPEG-1 640×360, Audio nur wenn nötig nach Ogg Vorbis) und nach <code>${esc(tg[0].root)}</code> übertragen. Die <code>.txt</code> bleibt unverändert, das Originalvideo wird nicht übertragen. Schon umgewandelte, unveränderte Songs gehen schnell.</p>`
+    +(have?`<p class="mute">${have} davon sind schon auf dem MiSTer – sie werden aktualisiert (nur geänderte Dateien).</p>`:'')
+    +(no?`<p class="b warn">${no} ausgewählte Songs haben keine UltraStar-Quelle und werden übersprungen.</p>`:'')
+    +(tg.every(c=>c.pass_set)?'':'<p class="err">Für den MiSTer ist kein FTP-Passwort gespeichert (Einstellungen → Konsolen).</p>')
+    +targetBoxes(tg)+restartBox(tg),'Übertragen'))return;
+  const r=await api('/api/mister/export',{method:'POST',body:{ids:ok.map(s=>s.id),consoles:readTargets(tg),restart:!!$('#mrestart')?.checked}});
+  if(!r.ok){$('#msg').textContent=r.error;return}(r.jobs||[r.job]).forEach(watch)}
+async function misterRemove(ss){
+  const tg=conOf('mister'),on=ss.filter(s=>tg.some(c=>s.on?.[c.id]==='yes'));if(!on.length)return;
+  if(!await ask(`<h3>${on.length} Songs vom MiSTer löschen?</h3><p>Die Song-Ordner werden auf dem MiSTer gelöscht. Am PC bleibt alles erhalten.</p><pre class="log">${esc(on.map(s=>s.artist+' – '+s.title).join('\n'))}</pre>`+targetBoxes(tg)+restartBox(tg),'Löschen'))return;
+  const r=await api('/api/mister/remove',{method:'POST',body:{ids:on.map(s=>s.id),consoles:readTargets(tg),restart:!!$('#mrestart')?.checked}});
+  if(!r.ok){$('#msg').textContent=r.error;return}(r.jobs||[r.job]).forEach(watch)}
 $('#pullb').onclick=()=>pullSongs(data.songs.filter(s=>sel.has(s.id)&&s.only_console));
 async function pullSongs(ss){
   const typ=s=>conAll().find(c=>c.id===s.only_console)?.type;
@@ -688,18 +731,20 @@ $('#rescan').onclick=async()=>{$('#rescan').disabled=true;$('#rescan').textConte
 const settings=$('#settings');
 let setCons=[];
 function renderSetCons(){
-  $('#scons').innerHTML=setCons.length?`<table class="charts"><thead><tr><th>Name</th><th>Typ</th><th>IP</th><th>Port</th><th>Installation</th><th>aktiv</th><th></th></tr></thead><tbody>${setCons.map((c,i)=>`<tr data-i="${i}">
+  $('#scons').innerHTML=setCons.length?`<table class="charts"><thead><tr><th>Name</th><th>Typ</th><th>IP</th><th>Port</th><th>Installation / Zugang</th><th>aktiv</th><th></th></tr></thead><tbody>${setCons.map((c,i)=>`<tr data-i="${i}">
     <td><input data-c="name" value="${esc(c.name)}" size="14"></td><td>${c.type.toUpperCase()}</td><td><input data-c="host" value="${esc(c.host)}" size="13" placeholder="192.168.1.x"></td>
     <td><input data-c="port" value="${esc(c.port)}" size="5"></td>
-    <td>${c.type==='ps4'?`<select data-c="install" title="PKG: Pakete nach /data/pkg, Installation mit dem Paket-Installer von GoldHEN. Disc-Pack: ohne PKG über den GoldHEN-Spielpatch, ohne Größenlimit."><option value="pkg" ${c.install!=='disc'?'selected':''}>PKG (GoldHEN-Installer)</option><option value="disc" ${c.install==='disc'?'selected':''}>Disc-Pack (GoldHEN-Patch)</option></select>`:'<span class="mute">–</span>'}</td>
+    <td>${c.type==='ps4'?`<select data-c="install" title="PKG: Pakete nach /data/pkg, Installation mit dem Paket-Installer von GoldHEN. Disc-Pack: ohne PKG über den GoldHEN-Spielpatch, ohne Größenlimit."><option value="pkg" ${c.install!=='disc'?'selected':''}>PKG (GoldHEN-Installer)</option><option value="disc" ${c.install==='disc'?'selected':''}>Disc-Pack (GoldHEN-Patch)</option></select>`:c.type==='mister'?`<div style="display:grid;grid-template-columns:70px 1fr;gap:3px;min-width:250px"><input data-c="user" value="${esc(c.user||'root')}" title="FTP-Benutzer" style="min-width:0"><input data-c="password" type="password" autocomplete="new-password" placeholder="${c.pass_set?'gespeichert':'root-Passwort'}" title="root-Passwort für FTP und SSH (bleibt in manager/data/secrets.json); leer lassen = unverändert" style="min-width:0"><input data-c="root" value="${esc(c.root||'/media/fat/karaoke/songs')}" title="Songordner auf dem MiSTer" style="grid-column:1/3;min-width:0"></div>`:'<span class="mute">–</span>'}</td>
     <td><input type="checkbox" data-c="enabled" ${c.enabled?'checked':''}></td>
     <td><button class="small danger" data-del="${i}">entfernen</button></td></tr>`).join('')}</tbody></table>`:'<p class="mute">Keine Konsole eingerichtet.</p>'}
 function readSetCons(){document.querySelectorAll('#scons tr[data-i]').forEach(tr=>{const c=setCons[+tr.dataset.i];tr.querySelectorAll('[data-c]').forEach(i=>c[i.dataset.c]=i.type==='checkbox'?i.checked:i.value)})}
 $('#scons').onclick=e=>{const d=e.target.dataset.del;if(d==null)return;readSetCons();setCons.splice(+d,1);renderSetCons()};
 $('#sadd4').onclick=()=>{readSetCons();setCons.push({type:'ps4',install:'pkg',name:`PS4 ${conAll().filter(c=>c.type==='ps4').length+setCons.filter(c=>c.type==='ps4'&&!c.id).length+1}`,host:'',port:2121,enabled:true});renderSetCons()};
+$('#saddm').onclick=()=>{readSetCons();setCons.push({type:'mister',name:'MiSTer',host:'',port:21,user:'root',root:'/media/fat/karaoke/songs',enabled:true});renderSetCons()};
 $('#sadd3').onclick=()=>{readSetCons();setCons.push({type:'ps3',name:`PS3 ${conAll().filter(c=>c.type==='ps3').length+setCons.filter(c=>c.type==='ps3'&&!c.id).length+1}`,host:'',port:21,enabled:true});renderSetCons()};
 $('#setbtn').onclick=async()=>{const s=await api('/api/settings');
-  setCons=s.consoles.map(({id,type,name,host,port,enabled,install})=>({id,type,name,host,port,enabled,install}));renderSetCons();$('#serr').textContent='';
+  setCons=s.consoles.map(({id,type,name,host,port,enabled,install,user,root,pass_set})=>({id,type,name,host,port,enabled,install,user,root,pass_set}));
+  $('#smdir').value=s.mister_dir||'';$('#smnorm').checked=!!s.mister_normalize;renderSetCons();$('#serr').textContent='';
   $('#sdcrf').value=s.disc_crf==null?'':String(s.disc_crf);$('#sadrs').value=s.adrs||'full';
   document.querySelectorAll('[data-path]').forEach(i=>i.value=s.paths[i.dataset.path]||'');
   $('#spkg').textContent='PS4-Pakete liegen jetzt in '+s.paths.pkg_root+'. Laufwerk C: ist fast voll – z. B. D:/SingStar/Pakete wählen.';
@@ -713,7 +758,7 @@ $('#stfetch').onclick=async()=>{const b=$('#stfetch');b.disabled=true;b.textCont
   if(r.ok){watch(r.job);let j;do{await new Promise(f=>setTimeout(f,1000));j=await api('/api/jobs/'+r.job)}while(j&&!j.finished&&j.ok!==false);
     if(j?.errors?.length)$('#serr').textContent=j.errors.join(' · ')}else $('#serr').textContent=r.error;
   b.disabled=false;b.textContent='Fehlende herunterladen';renderTools()};
-$('#ssave').onclick=async()=>{readSetCons();const r=await api('/api/settings',{method:'POST',body:{consoles:setCons,disc_crf:$('#sdcrf').value,adrs:$('#sadrs').value,usdb_user:$('#sun').value,usdb_pass:$('#sup').value,ps3_keep:$('#s3keep').checked,ps3_dir:$('#s3dir').value,
+$('#ssave').onclick=async()=>{readSetCons();const r=await api('/api/settings',{method:'POST',body:{consoles:setCons,disc_crf:$('#sdcrf').value,adrs:$('#sadrs').value,usdb_user:$('#sun').value,usdb_pass:$('#sup').value,ps3_keep:$('#s3keep').checked,ps3_dir:$('#s3dir').value,mister_dir:$('#smdir').value,mister_normalize:$('#smnorm').checked,
    lang:$('#slang').value,paths:Object.fromEntries([...document.querySelectorAll('[data-path]')].map(i=>[i.dataset.path,i.value])),move_pkgs:$('#smove').checked}});
   if(r.ok===false){$('#serr').textContent=r.error;return}
   settings.close();if(r.job)watch(r.job);

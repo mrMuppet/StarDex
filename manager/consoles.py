@@ -36,8 +36,8 @@ PS4_ADDCONT_DB = "/system_data/priv/mms/addcont.db"
 PS3_EXPORT = "/dev_hdd0/FileSystem/Export"
 FIXER = local_config.path("singstar_fixer")  # optional: SingStar Fixer (singstar_fixer.py)
 
-TYPES = ("ps4", "ps3")
-DEFAULT_PORT = {"ps4": 2121, "ps3": 21}
+TYPES = ("ps4", "ps3", "mister")
+DEFAULT_PORT = {"ps4": 2121, "ps3": 21, "mister": 21}  # mister: StarCore karaoke on the MiSTer (manager/mister.py)
 online: dict[str, bool] = {}
 on_scan = []  # callbacks(console id) after a successful scan (app: report songs that are only on a console)
 checked: dict[str, float] = {}  # time of the last reachability check
@@ -72,7 +72,7 @@ def migrate(cfg: dict, settings: dict) -> list[dict]:
     if isinstance(settings.get("consoles"), list):
         return settings["consoles"]
     out = []
-    for t in TYPES:
+    for t in ("ps4", "ps3"):
         c = {**cfg.get(t, {}), **settings.get(t, {})}
         if c.get("host"):
             out.append({"id": t, "type": t, "name": t.upper(), "host": c["host"],
@@ -225,6 +225,9 @@ def _after_scan(cid: str):
 
 
 def scan(cfg: dict, cid: str) -> dict:
+    if get(cfg, cid)["type"] == "mister":
+        import mister
+        return mister.scan(cfg, cid)
     return scan_ps4(cfg, cid) if get(cfg, cid)["type"] == "ps4" else scan_ps3(cfg, cid)
 
 

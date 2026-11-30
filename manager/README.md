@@ -54,6 +54,22 @@ Lokale Web-App zum Verwalten einer eigenen SingStar-Songsammlung für **PS4** (C
   - **Disc-Pack (ohne PKG):** Alle gewählten Songs kommen in ein `Pack0.psarc` unter `/user/av_contents/video/ss/`. SingStars Disc-Song-Lader liest es über einen GoldHEN-Spielpatch und einen Verweis in `download0`. Es gibt kein Größenlimit; Änderungen werden vorgemerkt und automatisch übertragen, sobald die PS4 erreichbar ist. „Disc-Lader einrichten“ trägt den Patch ein und prüft Plugin und Verweis.
 - **Fehlermeldung beim Start ausblenden:** Ein Schalter im Konsolen-Kasten trägt den GoldHEN-Patch „No online check error at startup“ ein und schaltet ihn ein oder aus. Danach erscheint „Ein Fehler ist aufgetreten (SU-41766-4)“ bzw. NW-31201-7 nicht mehr. Der Status (an / aus / nicht eingetragen) wird bei jedem Lesen der PS4 aktualisiert.
 
+### MiSTer (StarCore-Karaoke)
+- Konsolentyp **MiSTer** in den Einstellungen: IP, FTP-Port 21, Benutzer `root`, root-Passwort (bleibt in
+  `data/secrets.json`) und Songordner (Standard `/media/fat/karaoke/songs`). Übertragen wird wie bei PS3/PS4 per FTP.
+- Nur **UltraStar-Songs**. „Auf MiSTer übertragen“ wandelt sie am PC um (`tools/to_mister.py`) und überträgt sie:
+  Video immer als `<stem>.mister.mpg` (MPEG-1, 640×360, ≤ 30 fps, höchstens 2,5 Mbit/s), Audio unverändert, wenn es
+  MP3/Ogg Vorbis ist, sonst `<stem>.mister.ogg`. Die `.txt` bleibt Byte für Byte gleich, das Originalvideo wird nicht
+  übertragen. Optional Lautheit angleichen (−14 LUFS).
+- Die umgewandelten Songs bleiben im Ordner „MiSTer-Fassungen“ (Standard `build/mister/`); unveränderte Songs werden
+  nicht neu umgewandelt, und auf dem MiSTer werden nur geänderte Dateien übertragen.
+- Jeder Song geht erst in einen temporären Ordner und wird am Ende umbenannt; ein Fehler betrifft nur diesen Song
+  (Fehlerliste im Auftrag, Status „Fehler“ in der Bibliothek, Filter „Export fehlgeschlagen“).
+- Die Karaoke-App liest Songs nur beim Start. Nach jeder Übertragung startet StarDex per SSH (gleiches
+  root-Passwort) `/media/fat/Scripts/starcore.sh` und prüft die Bibliothek mit `karaoke --scan`; abwählbar im
+  Bestätigungsdialog. „StarCore jetzt neu starten“ im Konsolen-Kasten geht auch einzeln.
+- „Vom MiSTer entfernen“ löscht die Song-Ordner auf dem MiSTer.
+
 ### PS3
 - „Auf PS3 übertragen“: zuerst die Medien, dann `songs_4_0.xml`, `acts`, `covers` und `songlists` in einem Durchgang (Sicherung → Zusammenführen → Prüfung → Upload → Zurücklesen).
 - „Auf PS3 ersetzen“, z. B. Toolbox-Songs mit kaputter Silbentrennung durch die UltraStar-Fassung.

@@ -171,6 +171,28 @@ const EN = {
   'Nicht übersetzt': 'Not translated', 'Gespeichert: ': 'Saved: ', 'nicht geeignet': 'not suitable',
   'enthält batch/, batch_ps3/, batch_ps3disc/, batch_ps2/': 'contains batch/, batch_ps3/, batch_ps3disc/, batch_ps2/',
   'kopiert': 'copied', 'kodiert': 'encoded',
+  // MiSTer (StarCore karaoke)
+  'Auf MiSTer übertragen': 'Transfer to MiSTer', 'Vom MiSTer entfernen': 'Remove from MiSTer', '+ MiSTer': '+ MiSTer',
+  'kein UltraStar': 'no UltraStar', 'Export fehlgeschlagen': 'export failed',
+  'Installation / Zugang': 'Installation / access', 'FTP-Benutzer': 'FTP user', 'root-Passwort': 'root password',
+  'gespeichert': 'saved', 'Songordner auf dem MiSTer': 'Song folder on the MiSTer',
+  'root-Passwort für FTP und SSH (bleibt in manager/data/secrets.json); leer lassen = unverändert': 'root password for FTP and SSH (stays in manager/data/secrets.json); leave empty = unchanged',
+  'MiSTer-Fassungen': 'MiSTer versions',
+  'Lautheit angleichen (−14 LUFS, Audio wird dann immer nach Ogg Vorbis umgewandelt)': 'Normalise loudness (−14 LUFS; audio is then always converted to Ogg Vorbis)',
+  'Neustart': 'Restart', 'StarCore jetzt neu starten': 'Restart StarCore now',
+  'StarCore neu starten?': 'Restart StarCore?', 'Neu starten': 'Restart',
+  'StarCore neu gestartet': 'StarCore restarted',
+  'Anmeldung klappt': 'login works', 'Anmeldung hat beim letzten Lesen nicht geklappt': 'login failed at the last read',
+
+  'nicht ermittelbar (SSH)': 'not available (SSH)', 'kein Passwort gespeichert': 'no password saved',
+  'Lädt den StarCore-Core neu und startet die Karaoke-App; ein laufender Core oder Song wird beendet.': 'Reloads the StarCore core and starts the karaoke app; a running core or song is stopped.',
+  'Die Song-Ordner werden auf dem MiSTer gelöscht. Am PC bleibt alles erhalten.': 'The song folders are deleted on the MiSTer. Everything stays on the PC.',
+  'Kein MiSTer eingerichtet (Einstellungen).': 'No MiSTer set up (settings).',
+  'Keine UltraStar-Songs ausgewählt – der MiSTer spielt nur UltraStar-Songs.': 'No UltraStar songs selected – the MiSTer plays UltraStar songs only.',
+  'Für den MiSTer ist kein FTP-Passwort gespeichert (Einstellungen → Konsolen).': 'No FTP password saved for the MiSTer (settings → consoles).',
+  'danach StarCore neu starten (beendet einen laufenden Core; die Karaoke-App liest neue Songs nur beim Start)': 'restart StarCore afterwards (stops a running core; the karaoke app reads new songs only when it starts)',
+
+  ' Zuerst in den Einstellungen das FTP-Passwort eintragen.': ' Enter the FTP password in the settings first.',
 };
 const RULES = [
   [/^(.+ GB) nach$/, '$1 to'],
@@ -275,6 +297,9 @@ const RULES = [
   [/^(PS\d)-Disc eingelesen: (.+)$/, '$1 disc imported: $2'], [/^(.+): (\d+) ok, (\d+) Fehler$/, (m, a, b, c) => `${tr(a)}: ${b} ok, ${c} errors`],
   [/^(.+): (.+) – neuer Versuch$/, '$1: $2 – retrying'], [/^nur (PS\d)$/, '$1 only'], [/^neu: (.+)$/, 'new: $1'], [/^weg: (.+)$/, 'gone: $1'],
   [/^Verbleibend: (.+)$/, 'Remaining: $1'],
+  [/^(\d+) auf MiSTer übertragen$/, 'Transfer $1 to MiSTer'], [/^(\d+) vom MiSTer entfernen$/, 'Remove $1 from MiSTer'],
+  [/^(\d+) Songs auf den MiSTer übertragen\?$/, 'Transfer $1 songs to the MiSTer?'], [/^(\d+) Songs vom MiSTer löschen\?$/, 'Delete $1 songs from the MiSTer?'],
+  [/^(\d+) Songs → (.+)$/, '$1 songs → $2'], [/^(\d+) Songs von (.+) entfernen$/, 'Remove $1 songs from $2'],
   [/^(.+) einlesen$/, 'Import $1'], [/^(.+) bauen$/, 'Build $1'],   // generic, keep last
 ];
 const PHRASES = [

@@ -25,7 +25,10 @@ offizielle Songs – mit Text, Tonhöhenlinien, Wertung, Video, Cover, Vorschau 
 | Übertragen | webMAN-FTP nach `/dev_hdd0/FileSystem/Export`, Songlisten mit Sicherung und Prüfung | fPKG über GoldHEN-Paket-Installer oder Disc-Pack (`Pack0.psarc`) |
 | Favoriten, Statistik, Bestwerte lesen | ja | ja (bei laufendem SingStar) |
 
-Der **Song-Manager** (`manager/`, Web-App) verwaltet beide Konsolen gleichzeitig: Bibliothek, Problemliste,
+Dazu kommt der **MiSTer** mit dem Karaoke-Core StarCore: UltraStar-Songs werden mit `tools/to_mister.py` umgewandelt
+(MPEG-1-Video 640×360, Audio nur wenn nötig) und per FTP übertragen.
+
+Der **Song-Manager** (`manager/`, Web-App) verwaltet alle Konsolen gleichzeitig: Bibliothek, Problemliste,
 Disc-Import, USDB-Wunschliste, Bauen und Übertragen. Details in [manager/README.md](manager/README.md).
 
 ### Wie die Konvertierung aufgebaut ist

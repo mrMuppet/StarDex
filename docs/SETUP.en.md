@@ -42,6 +42,12 @@ The PS3 is recommended (SingStar has less delay there, transfer without packages
     (`tools/payload/dl0link.elf`). The songs appear under the filter “Songs on disc”.
 - Optional: “Hide the error message at start” in the console box (patch against SU-41766-4 / NW-31201-7).
 
+### MiSTer (StarCore karaoke)
+
+- MiSTer with StarCore installed (`/media/fat/karaoke/`, `/media/fat/Scripts/starcore.sh`).
+- In StarDex under Settings → Consoles “+ MiSTer”: enter the IP and root's password. Songs go over FTP, StarCore is
+  then restarted over SSH. Only UltraStar songs; ffmpeg converts them on the PC.
+
 ## Additional programs
 
 Not included in the repository; only needed if you use the respective feature.

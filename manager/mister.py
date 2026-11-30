@@ -1,0 +1,428 @@
+"""MiSTer with the StarCore karaoke core: export UltraStar songs and transfer them by FTP, like PS3/PS4.
+
+Format: karaoke-mister/docs/mister_song_format.md (converter: tools/to_mister.py). The conversion runs on the PC
+into the folder "MiSTer-Fassungen" (settings, default build/mister/<song folder>/), which is transferred as it is.
+
+Console entry (settings): {id, type "mister", name, host, port 21, user "root", root "/media/fat/karaoke/songs"};
+the root password lives in data/secrets.json ("mister": {console id: password}), never in the repository.
+
+Transfer per song: upload changed files into <root>/../.stardex-tmp/<folder> (outside the library, same file system),
+move unchanged files over from the old folder, then rename into <root>/<folder>, so the library scan never sees half
+a song. The karaoke app reads the library only when it starts: afterwards /media/fat/Scripts/starcore.sh is run over
+SSH (FTP cannot run commands) with the same root password, via Windows' ssh.exe and SSH_ASKPASS. A key cannot be
+installed: the MiSTer's root file system (/root/.ssh) is read-only.
+"""
+import calendar
+import concurrent.futures
+import ftplib
+import os
+import posixpath
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import consoles
+import library
+import store
+import to_mister  # tools/, on sys.path via library
+
+DEFAULT_PORT = 21
+DEFAULT_ROOT = "/media/fat/karaoke/songs"
+DEFAULT_DIR = str(library.ROOT / "build" / "mister")
+STARCORE = "/media/fat/Scripts/starcore.sh"
+KARAOKE = "/media/fat/karaoke/karaoke"
+KNOWN_HOSTS = store.DATA / "mister_known_hosts"
+NORMALIZE_LUFS = -14.0
+
+
+# ---------------------------------------------------------------- settings
+def settings() -> dict:
+    s = store.load("settings", {})
+    return {"dir": s.get("mister_dir") or DEFAULT_DIR, "normalize": bool(s.get("mister_normalize"))}
+
+
+def password(cid: str) -> str:
+    return (store.load("secrets", {}).get("mister") or {}).get(cid, "")
+
+
+def set_password(cid: str, pw: str):
+    sec = store.load("secrets", {})
+    sec.setdefault("mister", {})[cid] = pw
+    store.save("secrets", sec)
+
+
+def root(c: dict) -> str:
+    return (c.get("root") or DEFAULT_ROOT).rstrip("/")
+
+
+def tmp_base(c: dict) -> str:
+    return posixpath.dirname(root(c)) + "/.stardex-tmp"
+
+
+# ---------------------------------------------------------------- songs
+def source(s: dict) -> dict | None:
+    """The UltraStar folder of a library song (the MiSTer plays UltraStar folders only)."""
+    src = s.get("sources", {}).get("ultrastar")
+    return src if src and src.get("exists") and src.get("txt") else None
+
+
+def folder_name(s: dict) -> str | None:
+    src = source(s)
+    return to_mister.safe_name(Path(src["folder"]).name) if src else None
+
+
+def out_dir(s: dict) -> Path:
+    return Path(settings()["dir"]) / folder_name(s)
+
+
+# ---------------------------------------------------------------- FTP
+def connect(c: dict, timeout: float = 20) -> ftplib.FTP:
+    pw = password(c["id"])
+    if not pw:
+        raise RuntimeError(f"{c['name']}: kein FTP-Passwort gespeichert (Einstellungen → Konsolen)")
+    f = ftplib.FTP(encoding="utf-8")
+    f.connect(c["host"], c.get("port") or DEFAULT_PORT, timeout=timeout)
+    f.login(c.get("user") or "root", pw)
+    try:
+        f.sendcmd("OPTS UTF8 ON")
+    except ftplib.all_errors:
+        pass
+    f.voidcmd("TYPE I")
+    return f
+
+
+def listing(f: ftplib.FTP, path: str) -> dict[str, dict] | None:
+    """{name: MLSD facts} of a folder, None if it does not exist."""
+    try:
+        return {n: facts for n, facts in f.mlsd(path, ["type", "size", "modify"]) if n not in (".", "..")}
+    except ftplib.error_perm:
+        return None
+
+
+def rmtree(f: ftplib.FTP, path: str):
+    items = listing(f, path)
+    if items is None:
+        return
+    for n, facts in items.items():
+        p = f"{path}/{n}"
+        if facts.get("type") == "dir":
+            rmtree(f, p)
+        else:
+            f.delete(p)
+    f.rmd(path)
+
+
+def makedirs(f: ftplib.FTP, path: str):
+    cur = ""
+    for part in path.strip("/").split("/"):
+        cur += "/" + part
+        try:
+            f.mkd(cur)
+        except ftplib.error_perm:
+            pass  # exists
+
+
+def _mtime(modify: str) -> float | None:
+    m = re.match(r"(\d{14})", modify or "")
+    return calendar.timegm(time.strptime(m.group(1), "%Y%m%d%H%M%S")) if m else None
+
+
+def scan(cfg: dict, cid: str) -> dict:
+    """Song folders on the MiSTer (top level of the library root) and, with SSH, free space."""
+    c = consoles.get(cfg, cid)
+    old = consoles.load(cid) or {}
+    f = connect(c)
+    try:
+        items = listing(f, root(c))
+    finally:
+        f.close()
+    if items is None:
+        raise RuntimeError(f"Ordner {root(c)} fehlt auf dem MiSTer (StarCore installiert?)")
+    folders = sorted(n for n, x in items.items() if x.get("type") == "dir" and not n.startswith("."))
+    free, ssh_ok = None, False
+    if ssh_possible(c):
+        r = ssh(c, f"df -k {root(c)} | tail -1", timeout=15)
+        ssh_ok = r.returncode == 0
+        m = re.search(r"\s(\d+)\s+\d+%", r.stdout)
+        free = int(m.group(1)) * 1024 if m else None
+    added, removed = set(folders) - set(old.get("folders", folders)), set(old.get("folders", [])) - set(folders)
+    if old and (added or removed):
+        store.log("mister-change", f"{c['name']}: {len(added)} Songs hinzugekommen, {len(removed)} entfernt",
+                  added=sorted(added)[:200], removed=sorted(removed)[:200], console=cid)
+    return consoles.save(cid, {"time": time.time(), "folders": folders, "free": free, "ssh": ssh_ok})
+
+
+# ---------------------------------------------------------------- SSH (only to restart the app)
+def ssh_exe() -> str | None:
+    win = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "OpenSSH" / "ssh.exe"
+    return str(win) if win.exists() else shutil.which("ssh")
+
+
+def _askpass() -> Path:
+    """Helper ssh.exe runs to get the password (SSH_ASKPASS): prints it from the environment, so the password is
+    never written to a file or put on a command line."""
+    p = store.DATA / "mister_askpass.cmd"
+    body = f'@"{sys.executable}" -c "import os,sys;sys.stdout.write(os.environ[\'STARDEX_ASKPASS\']+chr(10))"\r\n'
+    if not p.exists() or p.read_bytes() != body.encode():
+        store.DATA.mkdir(exist_ok=True)
+        p.write_bytes(body.encode())
+    return p
+
+
+def ssh_possible(c: dict) -> bool:
+    return bool(ssh_exe() and password(c["id"]))
+
+
+def ssh(c: dict, cmd: str, timeout: float = 60) -> subprocess.CompletedProcess:
+    """Run a command on the MiSTer with the stored root password (the root file system is read-only, so no key can
+    be installed there). Windows' own OpenSSH; the password comes through SSH_ASKPASS."""
+    exe, pw = ssh_exe(), password(c["id"])
+    if not exe or not pw:
+        return subprocess.CompletedProcess([], 255, "", "SSH nicht möglich (ssh.exe oder Passwort fehlt)")
+    env = {**os.environ, "SSH_ASKPASS": str(_askpass()), "SSH_ASKPASS_REQUIRE": "force", "DISPLAY": "stardex",
+           "STARDEX_ASKPASS": pw}
+    args = [exe, "-o", "StrictHostKeyChecking=accept-new", "-o", f"UserKnownHostsFile={KNOWN_HOSTS}",
+            "-o", "ConnectTimeout=6", "-o", "PubkeyAuthentication=no", "-o", "NumberOfPasswordPrompts=1",
+            "-o", "PreferredAuthentications=password,keyboard-interactive",
+            f"{c.get('user') or 'root'}@{c['host']}", cmd]
+    try:
+        return subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=timeout, stdin=subprocess.DEVNULL, env=env)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(args, 124, "", f"keine Antwort nach {timeout:.0f} s")
+
+
+def restart(c: dict, log=None) -> tuple[bool, str]:
+    """Run starcore.sh (loads the core, restarts the app; ~2–12 s)."""
+    r = ssh(c, STARCORE, timeout=90)
+    out = (r.stdout + r.stderr).strip()
+    if log:
+        log(out or f"starcore.sh: Code {r.returncode}")
+    return r.returncode == 0, out
+
+
+# ---------------------------------------------------------------- jobs
+class ExportJob(consoles.Job):
+    """Convert UltraStar songs (2 at a time) and transfer each one as soon as it is ready."""
+
+    def __init__(self, cfg: dict, cid: str, items: list[dict], restart: bool = True):
+        c = consoles.get(cfg, cid)
+        super().__init__(f"{items[0]['artist']} – {items[0]['title']} → {c['name']}" if len(items) == 1
+                         else f"{len(items)} Songs → {c['name']}")
+        self.cfg, self.cid, self.items, self.do_restart = cfg, cid, items, restart
+        self.cids = [cid]
+        self.total = len(items)
+        self.after = None
+        self._status: dict[int, str] = {}
+        self._lock = threading.Lock()
+        self.results: dict[int, dict] = {}
+
+    def _show(self, sid: int, text: str | None):
+        with self._lock:
+            if text is None:
+                self._status.pop(sid, None)
+            else:
+                self._status[sid] = text
+            self.current = " · ".join(self._status.values())
+
+    def _convert(self, s: dict) -> dict:
+        name = f"{s['artist']} – {s['title']}"
+        st = settings()
+        self._show(s["id"], f"{name}: umwandeln")
+
+        def prog(kind, frac):
+            self._show(s["id"], f"{name}: {kind} {frac * 100:.0f} %")
+        src = source(s)
+        r = to_mister.convert(Path(src["folder"]), out_dir(s), NORMALIZE_LUFS if st["normalize"] else None,
+                              log=lambda t: self.log.append(f"{name}: {t}"), progress=prog,
+                              cancelled=lambda: self.cancelled, txt=Path(src["txt"]))
+        self._show(s["id"], f"{name}: wartet auf Übertragung")
+        return r
+
+    def run(self):
+        c = consoles.get(self.cfg, self.cid)
+        state = store.load(f"mister_{self.cid}", {})
+        f = None
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+            futs = {}
+            for s in self.items:
+                if source(s):
+                    futs[ex.submit(self._convert, s)] = s
+                else:
+                    self._fail(s, "keine UltraStar-Quelle (der MiSTer spielt nur UltraStar-Songs)", state)
+            for fu in concurrent.futures.as_completed(futs):
+                s = futs[fu]
+                name = f"{s['artist']} – {s['title']}"
+                if self.cancelled:
+                    self._show(s["id"], None)
+                    continue
+                try:
+                    r = fu.result()
+                    if f is None:
+                        f = connect(c, timeout=60)
+                    try:
+                        self._upload(f, c, s, r["files"])
+                    except (ftplib.error_temp, EOFError, OSError):  # connection lost: once more with a new one
+                        try:
+                            f.close()
+                        except Exception:  # noqa: BLE001
+                            pass
+                        f = connect(c, timeout=60)
+                        self._upload(f, c, s, r["files"])
+                    self.done_bytes += 1
+                    self.done.append(name + (" – " + "; ".join(r["warnings"]) if r["warnings"] else ""))
+                    self.log.append(f"{name}: übertragen ({', '.join(r['notes']) or 'unverändert'})")
+                    for w in r["warnings"]:
+                        self.log.append(f"{name}: Hinweis: {w}")
+                    state[str(s["id"])] = {"folder": folder_name(s), "time": time.time(), "warnings": r["warnings"]}
+                except to_mister.Cancelled:
+                    pass
+                except Exception as e:  # noqa: BLE001  report and go on with the next song
+                    self._fail(s, str(e) if isinstance(e, (to_mister.SongError, RuntimeError))
+                               else f"{type(e).__name__}: {e}", state)
+                finally:
+                    self._show(s["id"], None)
+        if f is not None:
+            try:
+                f.quit()
+            except Exception:  # noqa: BLE001
+                pass
+        store.save(f"mister_{self.cid}", state)
+        store.log("mister-export", f"{c['name']}: {len(self.done)} Songs übertragen"
+                  + (f", {len(self.errors)} Fehler" if self.errors else ""), console=self.cid,
+                  songs=[s["id"] for s in self.items][:500])
+        if self.done and not self.cancelled:
+            self._finish(c)
+        try:
+            scan(self.cfg, self.cid)
+        except Exception as e:  # noqa: BLE001
+            self.log.append(f"Lesen nach der Übertragung fehlgeschlagen: {e}")
+        if self.after:
+            self.after()
+
+    def _fail(self, s: dict, why: str, state: dict):
+        self.done_bytes += 1
+        self.errors.append(f"{s['artist']} – {s['title']}: {why}")
+        self.log.append(f"FEHLER {s['artist']} – {s['title']}: {why}")
+        state[str(s["id"])] = {"folder": folder_name(s), "time": time.time(), "error": why}
+
+    def _upload(self, f: ftplib.FTP, c: dict, s: dict, files: list[str]):
+        name, local = folder_name(s), out_dir(s)
+        label = f"{s['artist']} – {s['title']}"
+        dst, tmp = f"{root(c)}/{name}", f"{tmp_base(c)}/{name}"
+        old = tmp + ".old"
+        makedirs(f, root(c))
+        makedirs(f, tmp_base(c))
+        rmtree(f, tmp)
+        rmtree(f, old)
+        have = listing(f, dst)
+        f.mkd(tmp)
+        total = sum((local / r).stat().st_size for r in files)
+        sent, reuse = 0, []
+        for rel in files:
+            p = local / rel
+            st = p.stat()
+            e = (have or {}).get(rel)
+            rt = _mtime(e.get("modify", "")) if e else None
+            if e and e.get("type") == "file" and int(e.get("size", -1)) == st.st_size \
+                    and (rt is None or abs(rt - st.st_mtime) <= 2):
+                reuse.append(rel)
+                total -= st.st_size
+                continue
+            if "/" in rel:
+                makedirs(f, posixpath.dirname(f"{tmp}/{rel}"))
+
+            def cb(b, _p=[0]):
+                _p[0] += len(b)
+                self._show(s["id"], f"{label}: Upload {(sent + _p[0]) / 2**20:.0f}/{total / 2**20:.0f} MB")
+                if self.cancelled:
+                    raise RuntimeError("abgebrochen")
+            with open(p, "rb") as fh:
+                f.storbinary(f"STOR {tmp}/{rel}", fh, blocksize=1 << 20, callback=cb)
+            sent += st.st_size
+            try:  # remote time = local time, so the next export recognises the file as unchanged
+                f.sendcmd(f"MFMT {time.strftime('%Y%m%d%H%M%S', time.gmtime(st.st_mtime))} {tmp}/{rel}")
+            except ftplib.all_errors:
+                pass
+        if have is not None:
+            f.rename(dst, old)
+            try:
+                for rel in reuse:
+                    f.rename(f"{old}/{rel}", f"{tmp}/{rel}")
+            except ftplib.all_errors:
+                f.rename(old, dst)  # put the old song back, the new one stays in the temp folder
+                raise
+        f.rename(tmp, dst)
+        if have is not None:
+            rmtree(f, old)
+
+    def _finish(self, c: dict):
+        if not self.do_restart:
+            self.log.append("Neustart abgewählt – StarCore neu starten, damit die neuen Songs erscheinen.")
+            return
+        if not ssh_possible(c):
+            self.log.append("Neustart per SSH nicht möglich (ssh.exe fehlt) – "
+                            "StarCore von Hand neu starten, damit die neuen Songs erscheinen.")
+            self.note = "StarCore neu starten, damit die neuen Songs erscheinen"
+            return
+        self.current = "StarCore neu starten"
+        ok, out = restart(c, self.log.append)
+        if not ok:
+            self.errors.append(f"Neustart fehlgeschlagen: {out[-300:]}")
+            return
+        self.current = "Bibliothek auf dem MiSTer prüfen"
+        r = ssh(c, f"{KARAOKE} --scan {root(c)}", timeout=120)
+        lines = [x for x in r.stdout.splitlines() if x.strip()]
+        bad = [x for x in lines if x.startswith(("NOA", "ERR")) or "[video:" in x]
+        self.log.append("== karaoke --scan")
+        self.log.extend(lines[-60:] if len(lines) > 60 else lines)
+        if bad:
+            self.errors.append(f"MiSTer meldet {len(bad)} Songs mit Problemen: " + " | ".join(b.strip() for b in bad[:10]))
+
+    def state(self) -> dict:
+        st = super().state()
+        st["unit"] = "Songs"
+        st["note"] = getattr(self, "note", None)
+        return st
+
+
+class RemoveJob(consoles.Job):
+    def __init__(self, cfg: dict, cid: str, items: list[dict], restart: bool = True):
+        c = consoles.get(cfg, cid)
+        super().__init__(f"{len(items)} Songs von {c['name']} entfernen")
+        self.cfg, self.cid, self.items, self.do_restart = cfg, cid, items, restart
+        self.cids = [cid]
+        self.total = len(items)
+        self.after = None
+
+    def run(self):
+        c = consoles.get(self.cfg, self.cid)
+        have = set((consoles.load(self.cid) or {}).get("folders", []))
+        state = store.load(f"mister_{self.cid}", {})
+        f = connect(c, timeout=60)
+        try:
+            for s in self.items:
+                n = folder_name(s)
+                self.done_bytes += 1
+                if not n or n not in have:
+                    continue
+                self.current = n
+                rmtree(f, f"{root(c)}/{n}")
+                state.pop(str(s["id"]), None)
+                self.done.append(n)
+        finally:
+            f.close()
+        store.save(f"mister_{self.cid}", state)
+        store.log("mister-remove", f"{c['name']}: {len(self.done)} Songs entfernt", files=self.done, console=self.cid)
+        if self.done and self.do_restart and ssh_possible(c):
+            self.current = "StarCore neu starten"
+            ok, out = restart(c, self.log.append)
+            if not ok:
+                self.errors.append(f"Neustart fehlgeschlagen: {out[-300:]}")
+        scan(self.cfg, self.cid)
+        if self.after:
+            self.after()

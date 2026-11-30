@@ -37,6 +37,7 @@ import startpatch
 import editions
 import library
 import lyrics
+import mister
 import ps3versions
 import ps4names
 import pull
@@ -116,6 +117,8 @@ def merged() -> list[dict]:
     disc = {c["id"]: discpack.state(c["id"]) for c, _ in cons if c["type"] == "ps4" and c.get("install") == "disc"}
     disc = {cid: (set(st["uploaded"]), set(st["songs"])) for cid, st in disc.items()}
     ps3s = [(c["id"], set(d["dirs"])) for c, d in cons if c["type"] == "ps3"]
+    misters = [(c["id"], set(d["folders"]), store.load(f"mister_{c['id']}", {})) for c, d in cons
+               if c["type"] == "mister"]
     dec = decisions()["dupes"]
     wished = {library.norm(w["artist"]) + "|" + library.norm(w["title"]) for w in store.load("wishlist", [])}
     out, seen_ps3 = [], set()
@@ -148,7 +151,13 @@ def merged() -> list[dict]:
             seen_ps3.add(s["ps3_id"])
             for cid, dirs in ps3s:
                 on[cid] = "yes" if s["ps3_id"] in dirs else "no"
+        if misters:
+            mname = mister.folder_name(s)
+            for cid, folders, mstate in misters:
+                on[cid] = ("yes" if mname in folders else "na" if not mname
+                           else "failed" if mstate.get(str(s["id"]), {}).get("error") else "no")
         row["on"] = on
+        row["mister"] = bool(mister.source(s))
         out.append(row)
     # songs on consoles without a song on the PC (PS4: names from the song db; PS3: from songs_4_0.xml)
     known, extra = set(songs()), {}
@@ -170,7 +179,7 @@ def merged() -> list[dict]:
                                 {"hinweis": "Demo" if n.get("demo") else ""})
                 r["label"] = r["label"] or label
                 r["only_on"].append(c["id"])
-        else:
+        elif c["type"] == "ps3":  # MiSTer: folders without a song id, shown in its console box ("nicht aus dieser Bibliothek")
             for psid, m in d["songs"].items():
                 psid = int(psid)
                 sid = library.songid.ps4_id(psid)
@@ -210,6 +219,8 @@ def consoles_info() -> list[dict]:
              "enabled": c.get("enabled", True), "online": consoles.online.get(cid, False),
              "user_time": userdata.load(cid)["time"], "time": None,
              "queued": len(store.load("deploy_pending", {}).get(cid, []))}
+        if c["type"] == "mister":
+            x.update(user=c.get("user", "root"), root=mister.root(c), pass_set=bool(mister.password(cid)))
         if c["type"] == "ps4":
             x["install"] = c.get("install", "pkg")
             if x["install"] == "disc":
@@ -218,7 +229,13 @@ def consoles_info() -> list[dict]:
                              "size": st["size"], "pending": discpack.pending(cid), "crf": discpack.crf()}
         if d:
             x.update(time=d["time"], free=d.get("free"))
-            if c["type"] == "ps4":
+            if c["type"] == "mister":
+                known = {mister.folder_name(s) for s in songs().values() if mister.source(s)}
+                x["songs"], x["ssh"] = len(d["folders"]), d.get("ssh")
+                x["foreign"] = len([n for n in d["folders"] if n not in known])  # not from this library
+                errs = store.load(f"mister_{cid}", {})
+                x["failed"] = len([1 for v in errs.values() if v.get("error")])
+            elif c["type"] == "ps4":
                 inst = {int(k) for k in d["installed"]}
                 x["installed"], x["pending"] = len(inst), len(d["pending"])
                 lab = [(n, re.search(r"-([0-9A-Z]{16})\.pkg$", n)) for n in d["pending"]]
@@ -449,6 +466,13 @@ def start_build(items: list, title: str | None = None, targets: list[str] | None
 
 def start_deploy(cid: str, ids: list[int]) -> int | None:
     c, ss = consoles.get(cfg, cid), songs()
+    if c["type"] == "mister":
+        items = [ss[i] for i in ids if i in ss and mister.source(ss[i])]
+        if not items:
+            return None
+        job = mister.ExportJob(cfg, cid, items)
+        job.after = reload_pc
+        return job.start().id
     if c["type"] == "ps4":
         files = [ss[i]["pkg"]["file"] for i in ids if i in ss and ss[i]["pkg"]]
         return consoles.UploadJob(cfg, files, cid).start().id if files else None
@@ -471,7 +495,8 @@ def deploy(ids: list[int], cids: list[str], why: str = "") -> list[int]:
             c = consoles.get(cfg, cid)
         except KeyError:
             continue
-        want = [i for i in ids if i in ss and (ss[i]["pkg"] if c["type"] == "ps4" else ps3write.ps3_source(ss[i]))]
+        want = [i for i in ids if i in ss and (ss[i]["pkg"] if c["type"] == "ps4" else mister.source(ss[i])
+                                                if c["type"] == "mister" else ps3write.ps3_source(ss[i]))]
         if not want:
             continue
         if c["type"] == "ps4" and c.get("install") == "disc":
@@ -486,7 +511,7 @@ def deploy(ids: list[int], cids: list[str], why: str = "") -> list[int]:
         else:
             pend[cid] = list(dict.fromkeys(pend.get(cid, []) + want))
             store.log("deploy", f"{c['name']}: {len(want)} neue Songs vorgemerkt ({why}) – "
-                                + ("übertragen über „Konsolen & Verlauf“ → „Vorgemerkte übertragen“" if c["type"] == "ps3"
+                                + ("übertragen über „Konsolen & Verlauf“ → „Vorgemerkte übertragen“" if c["type"] in ("ps3", "mister")
                                    else "werden übertragen, sobald die Konsole online ist"), console=cid)
     store.save("deploy_pending", pend)
     return jobs
@@ -500,8 +525,8 @@ def deploy_busy(cid: str) -> bool:
 def deploy_tick(cid: str):
     """Monitor round, console online: transfer songs that were noted while it was off."""
     pend = store.load("deploy_pending", {})
-    if not pend.get(cid) or deploy_busy(cid) or consoles.get(cfg, cid)["type"] == "ps3":
-        return  # PS3: only on request ("Vorgemerkte übertragen"), it may be in use for singing
+    if not pend.get(cid) or deploy_busy(cid) or consoles.get(cfg, cid)["type"] in ("ps3", "mister"):
+        return  # PS3/MiSTer: only on request ("Vorgemerkte übertragen"), it may be in use for singing
     ids = pend.pop(cid)
     store.save("deploy_pending", pend)
     store.log("deploy", f"{consoles.name(cfg, cid)} ist online: {len(ids)} vorgemerkte Songs werden übertragen",
@@ -989,14 +1014,64 @@ def api_usdb_info():
     return jsonify(ok=True, job=job.start().id)
 
 
+def mister_target(b: dict) -> dict:
+    cid = b.get("console")
+    if cid not in console_ids() or consoles.get(cfg, cid)["type"] != "mister":
+        abort(404)
+    return consoles.get(cfg, cid)
+
+
+@app.post("/api/mister/export")
+def api_mister_export():
+    """Convert UltraStar songs and transfer them to the MiSTer: {ids, consoles, restart}."""
+    b = request.get_json(force=True)
+    ss = songs()
+    items = [ss[i] for i in b.get("ids", []) if i in ss and mister.source(ss[i])]
+    if not items:
+        return jsonify(ok=False, error="Keine UltraStar-Songs ausgewählt (der MiSTer spielt nur UltraStar-Songs)"), 400
+    cids = targets(b, "mister")
+    busy = [consoles.name(cfg, c) for c in cids if deploy_busy(c)]
+    if busy:
+        return jsonify(ok=False, error=f"Für {', '.join(busy)} läuft schon ein Auftrag"), 409
+    jobs = []
+    for cid in cids:
+        job = mister.ExportJob(cfg, cid, items, restart=b.get("restart", True))
+        job.after = reload_pc
+        jobs.append(job.start().id)
+    if not jobs:
+        return jsonify(ok=False, error="Kein MiSTer eingerichtet"), 400
+    return jsonify(ok=True, job=jobs[0], jobs=jobs, skipped=len(b.get("ids", [])) - len(items))
+
+
+@app.post("/api/mister/remove")
+def api_mister_remove():
+    b = request.get_json(force=True)
+    ss = songs()
+    items = [ss[i] for i in b.get("ids", []) if i in ss and mister.source(ss[i])]
+    jobs = [mister.RemoveJob(cfg, cid, items, restart=b.get("restart", True)).start().id
+            for cid in targets(b, "mister") if items]
+    return jsonify(ok=bool(jobs), job=jobs[0] if jobs else None, jobs=jobs,
+                   error=None if jobs else "Nichts zu entfernen")
+
+
+@app.post("/api/mister/restart")
+def api_mister_restart():
+    c = mister_target(request.get_json(force=True))
+    ok, out = mister.restart(c)
+    store.log("mister-restart", f"{c['name']}: StarCore neu gestartet" if ok
+              else f"{c['name']}: Neustart fehlgeschlagen", console=c["id"])
+    return jsonify(ok=ok, out=out, error=None if ok else (out or "Neustart fehlgeschlagen"))
+
+
 @app.route("/api/settings", methods=["GET", "POST"])
 def api_settings():
     if request.method == "POST":
         b = request.get_json(force=True)
         st = store.load("settings", {})
+        mister_pw = {}
         if isinstance(b.get("consoles"), list):
             try:
-                st["consoles"] = clean_consoles(b["consoles"])
+                st["consoles"] = clean_consoles(b["consoles"], mister_pw)
             except ValueError as e:
                 return jsonify(ok=False, error=str(e)), 400
             st.pop("ps4", None)
@@ -1020,7 +1095,13 @@ def api_settings():
             st["ps3_keep"] = bool(b["ps3_keep"])
         if b.get("ps3_dir"):
             st["ps3_dir"] = b["ps3_dir"].strip()
+        if b.get("mister_dir"):
+            st["mister_dir"] = b["mister_dir"].strip()
+        if "mister_normalize" in b:
+            st["mister_normalize"] = bool(b["mister_normalize"])
         store.save("settings", st)
+        for cid, pw in mister_pw.items():
+            mister.set_password(cid, pw)
         sec = store.load("secrets", {})
         if "usdb_user" in b:
             sec["usdb_user"] = b["usdb_user"].strip()
@@ -1041,7 +1122,8 @@ def api_settings():
     paths["pkg_root"] = cfg["pkg_root"]
     return jsonify({"consoles": consoles_info(), "disc_crf": discpack.crf(), "adrs": store.load("settings", {}).get("adrs", "full"), "usdb_user": sec.get("usdb_user", ""),
                     "usdb_pass_set": bool(sec.get("usdb_pass")), "ps3_keep": p3["keep"], "ps3_dir": p3["dir"],
-                    "ps3_usage": ps3versions.usage(), "paths": paths,
+                    "ps3_usage": ps3versions.usage(), "paths": paths, "mister_dir": mister.settings()["dir"],
+                    "mister_normalize": mister.settings()["normalize"],
                     "lang": store.load("settings", {}).get("lang", "de")})
 
 
@@ -1056,7 +1138,7 @@ def api_tools_fetch():
     return jsonify(ok=True, job=consoles.FetchToolsJob().start().id)
 
 
-def clean_consoles(items: list) -> list[dict]:
+def clean_consoles(items: list, passwords: dict | None = None) -> list[dict]:
     """Validate the console list from the settings dialog. Ids stay stable (cache, backups, favourites);
     a new console gets "ps4"/"ps3" if free (matches the data from the time with one console each), else ps4-2 …"""
     out, used = [], {str(x.get("id")) for x in items if x.get("id")}
@@ -1080,6 +1162,14 @@ def clean_consoles(items: list) -> list[dict]:
             raise ValueError(f"Port ungültig: {x.get('port')}") from None
         c = {"id": cid, "type": t, "name": str(x.get("name") or "").strip() or f"{t.upper()} {host}",
              "host": host, "port": port, "enabled": bool(x.get("enabled", True))}
+        if t == "mister":  # FTP login (password -> secrets.json, never settings.json) and the library folder
+            c["user"] = str(x.get("user") or "root").strip()
+            r = str(x.get("root") or mister.DEFAULT_ROOT).strip().rstrip("/")
+            if not r.startswith("/"):
+                raise ValueError(f"MiSTer-Songordner muss ein absoluter Pfad sein: {r}")
+            c["root"] = r
+            if x.get("password") and passwords is not None:
+                passwords[cid] = str(x["password"])
         if t == "ps4":  # how songs get onto this PS4: PKG (/data/pkg + GoldHEN package installer) or disc pack (GoldHEN patch)
             c["install"] = x.get("install") if x.get("install") in ("pkg", "disc") else "pkg"
         out.append(c)

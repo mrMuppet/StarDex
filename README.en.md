@@ -25,7 +25,10 @@ lyrics, pitch lines, scoring, video, cover, preview and chorus.
 | Transfer | webMAN FTP to `/dev_hdd0/FileSystem/Export`, song lists with backup and check | fPKG via the GoldHEN package installer or disc pack (`Pack0.psarc`) |
 | Read favourites, statistics, high scores | yes | yes (while SingStar is running) |
 
-The **song manager** (`manager/`, web app) handles both consoles at once: library, issue list, disc import, USDB
+Also supported: the **MiSTer** with the StarCore karaoke core. UltraStar songs are converted with `tools/to_mister.py`
+(MPEG-1 video 640×360, audio only when needed) and transferred by FTP.
+
+The **song manager** (`manager/`, web app) handles all consoles at once: library, issue list, disc import, USDB
 wishlist, building and transferring. Its interface is available in English (Settings → Sprache / Language).
 Details in [manager/README.md](manager/README.md) (German).
 
