@@ -966,6 +966,17 @@ def api_usdb():
         return jsonify(ok=False, error=f"USDB nicht erreichbar: {e}"), 502
 
 
+USDB_BUSY: dict[int, consoles.Job] = {}  # usdb id -> download job; busy until it and its package build are done
+USDB_BUSY_LOCK = threading.Lock()
+
+
+def _usdb_busy(job: consoles.Job) -> bool:
+    if not job.finished:
+        return True
+    nxt = consoles.Job.all.get(getattr(job, "next", None))
+    return bool(nxt and not nxt.finished)
+
+
 @app.post("/api/usdb/download")
 def api_usdb_download():
     """Load songs from USDB into the UltraStar folder: {"ids": [usdb ids], "build": bool, "video": bool}."""
@@ -973,6 +984,15 @@ def api_usdb_download():
     ids = list(dict.fromkeys(int(i) for i in b.get("ids", []) if str(i).isdigit()))
     if not ids:
         return jsonify(ok=False, error="Keine USDB-Songs gewählt"), 400
+    # loading a song again while its last download or build still runs: both touch the same files (WinError 32)
+    job = usdbdl.USDBDownloadJob(cfg, ids, video=b.get("video", True), force=bool(b.get("force")))
+    with USDB_BUSY_LOCK:
+        busy = [i for i in ids if i in USDB_BUSY and _usdb_busy(USDB_BUSY[i])]
+        if not busy:
+            USDB_BUSY.update(dict.fromkeys(ids, job))
+    if busy:
+        consoles.Job.all.pop(job.id, None)
+        return jsonify(ok=False, error="Wird gerade schon geladen oder gebaut: USDB " + ", ".join(map(str, busy))), 409
     force = bool(b.get("force"))
     if force:  # update: keep the current .txt (own GAP/text edits) before it is replaced
         known = usdbupdates.local_songs(cfg)
@@ -981,7 +1001,6 @@ def api_usdb_download():
         for i in ids:
             for txt in (known[i].glob("*.txt") if i in known else []):
                 shutil.copy2(txt, bdir / f"{txt.stem}_vor-USDB-Update_{time.strftime('%Y%m%d-%H%M%S')}.txt")
-    job = usdbdl.USDBDownloadJob(cfg, ids, video=b.get("video", True), force=force)
     targets = [c for c in b.get("targets", []) if c in console_ids()]
 
     def after(j):

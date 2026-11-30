@@ -255,6 +255,7 @@ const RULES = [
   [/^Neue Version bei USDB vom (.+) – im Detailfenster „Neu von USDB laden“$/, 'New version on USDB from $1 – use “Download again from USDB” in the details'],
   [/^USDB-Bewertung nur (.+) Sterne \((\d+) Stimmen\)$/, 'USDB rating only $1 stars ($2 votes)'],
   [/^USDB-Kommentare melden Probleme \((\d+)\): (.*)$/s, 'USDB comments report problems ($1): $2'],
+  [/^Wird gerade schon geladen oder gebaut: USDB (.+)$/, 'Already loading or building: USDB $1'],
   [/^USDB-Kommentar nennt anderen GAP: (.+) – im Timing-Regler prüfen$/, 'USDB comment suggests another GAP: $1 – try it with the timing slider'],
   [/^• (.+)$/, (m, a) => '• ' + tr(a)],
   [/^(.+) – (\d+) Sterne, (\d+) Stimmen$/, '$1 – $2 stars, $3 votes'],
