@@ -1,12 +1,6 @@
 """Problem list per song ("Baustellen"): [{"level": "error"|"warn"|"info", "code", "text"}]."""
 import re
 
-import store
-
-
-def written() -> dict:
-    """PS3 songs replaced/added by the manager (ps3write.py): {ps3 id: {time, source}}."""
-    return store.load("ps3_written", {})
 
 GAP_WARN_MS = 50      # UltraStar #GAP rounding error reported by us_to_ps4.py
 MIN_HEIGHT = 400      # below: low-resolution video (PS3 standard is 720x404)
@@ -55,10 +49,6 @@ def issues(s: dict) -> list[dict]:
     g = _gain(rep.get("loudness", ""))
     if g is not None and g > BOOST_WARN_DB:
         add("info", "quiet", f"Ton um {g:+.1f} dB angehoben (leise Quelle)")
-    lib = s["sources"].get("ps3lib", {})
-    if (lib.get("hyphens") or 0) > 0.6 and str(lib.get("id")) not in written():
-        add("warn", "syllables", "PS3-Fassung (Toolbox): Silbentrennung fehlerhaft, Songtext ohne Leerzeichen"
-            + (" – mit „Auf PS3 ersetzen“ aus UltraStar neu übertragen" if "ultrastar" in s["sources"] else ""))
     u = s.get("usdb")
     if u and u.get("update"):
         import datetime

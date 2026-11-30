@@ -338,7 +338,7 @@ $('#libhead').addEventListener('click',e=>{const th=e.target.closest('th[data-k]
 $('#cards').onclick=e=>{const c=e.target.closest('.card');if(!c)return;card=card===c.dataset.card||c.dataset.card==='all'?'':c.dataset.card;render()};
 
 /* ---------- Baustellen ---------- */
-const CODES={usdbupdate:'Neue Version bei USDB',usdbrating:'Schlechte USDB-Bewertung',usdbcomments:'USDB-Kommentare melden Probleme',usdbgap:'USDB-Kommentar mit GAP-Vorschlag',syllables:'Silbentrennung fehlerhaft (PS3-Toolbox)',nopkg:'Kein PS4-Paket',build:'Bau fehlgeschlagen',new:'Neu, noch nicht umgewandelt',usmissing:'UltraStar-Ordner fehlt',nocover:'Ohne Cover',timing:'Timing prüfen',dupe:'Mögliche Dublette',lowres:'Niedrige Auflösung',quiet:'Leise Quelle (stark angehoben)',noedition:'Edition unbekannt'};
+const CODES={usdbupdate:'Neue Version bei USDB',usdbrating:'Schlechte USDB-Bewertung',usdbcomments:'USDB-Kommentare melden Probleme',usdbgap:'USDB-Kommentar mit GAP-Vorschlag',nopkg:'Kein PS4-Paket',build:'Bau fehlgeschlagen',new:'Neu, noch nicht umgewandelt',usmissing:'UltraStar-Ordner fehlt',nocover:'Ohne Cover',timing:'Timing prüfen',dupe:'Mögliche Dublette',lowres:'Niedrige Auflösung',quiet:'Leise Quelle (stark angehoben)',noedition:'Edition unbekannt'};
 function renderIssues(){
   const lv=$('#ilvl').value,groups={};
   for(const s of data.songs)for(const i of s.issues)if(!lv||i.level===lv)(groups[i.code]??={level:i.level,items:[]}).items.push([s,i]);

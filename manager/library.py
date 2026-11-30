@@ -133,17 +133,6 @@ def us_header(folder: Path) -> dict:
     return head
 
 
-def hyphen_ratio(song_dir: Path) -> float | None:
-    """Share of syllables marked 'word goes on' (Lyric="xx -"). Official songs: 0.1-0.4; the Toolbox wrote it
-    for nearly every syllable of own songs (0.8-0.9) -> lyrics shown without spaces."""
-    for n in ("melody_4.xml", "melody.xml"):
-        p = song_dir / n
-        if p.exists():
-            ly = re.findall(r'Lyric="([^"]+)"', p.read_bytes().decode("utf-8", "replace"))
-            return round(sum(x.endswith(" -") for x in ly) / len(ly), 2) if ly else None
-    return None
-
-
 def library_txt(folder: Path) -> str:
     txts = sorted(folder.glob("*.txt"))
     return read_text(txts[0]) if txts else ""
@@ -211,8 +200,6 @@ def build(cfg: dict) -> dict[int, dict]:
             s = song(songid.ps4_id(ps3), m["artist"], m["title"])
             s["ps3_id"] = ps3
             s["sources"]["ps3lib"] = {"id": ps3, "gamever": m["gamever"], "dir": str(exp / str(ps3))}
-            if ps3 >= 60000:  # own Toolbox songs: check the word separation of the melody
-                s["sources"]["ps3lib"]["hyphens"] = hyphen_ratio(exp / str(ps3))
             s["meta"].setdefault("type", m["type"])
             if m["gamever"]:
                 s["meta"]["origin"] = m["gamever"]
