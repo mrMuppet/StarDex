@@ -12,8 +12,11 @@
 2. **Starten:** `start.bat` doppelklicken (Linux/macOS: `./start.sh`). Beim ersten Start wird die Python-Umgebung
    eingerichtet und einmal gefragt, ob PkgTool, scee_london und IPUenc heruntergeladen werden sollen (siehe
    [Zusatzprogramme](#zusatzprogramme)); danach öffnet sich der Manager im Browser unter http://127.0.0.1:5077.
-3. **Im Manager einrichten:** unter **Einstellungen** die Konsolen (Typ, IP) und die Speicherorte eintragen. Eigene
-   UltraStar-Songs kommen in den Ordner „UltraStar-Songs“ – standardmäßig `songs/ultrastar` im Projektordner.
+3. **Im Manager einrichten:** unter **Einstellungen** die Konsolen (Typ, IP) und unter „Speicherorte“ einen
+   Bibliotheksordner wählen (z. B. `D:\StarDex`) – beim ersten Start fragt StarDex danach. Eigene UltraStar-Songs
+   kommen nach `<Bibliotheksordner>\quellen\ultrastar`. Nach einer Neuinstallation denselben Ordner wieder öffnen:
+   Einstellungen, Song-IDs, Entscheidungen und Verlauf liegen in `<Bibliotheksordner>\stardex\`. Passwörter
+   (USDB, MiSTer) bleiben in der Installation und müssen dann neu eingetragen werden.
 
 Danach Songs auswählen und „Auf PS3 übertragen“ bzw. „PS4-Pakete bauen“ und hochladen.
 

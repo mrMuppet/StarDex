@@ -30,9 +30,9 @@ sys.path.insert(0, str(Path(__file__).parent))
 import songid  # noqa: E402
 from ps3_to_ps4 import add_duet_parts, convert_song, probe, write_pack_files  # noqa: E402
 
-REGISTRY = Path(__file__).parent.parent / "song_ids.json"
-RAP_SONGS = Path(__file__).parent.parent / "rap_songs.json"  # {"Artist - Title": true} = detect rap lines
 import local_config  # noqa: E402
+REGISTRY = local_config.data_file("song_ids")  # <library>/stardex/song_ids.json
+RAP_SONGS = Path(__file__).parent.parent / "rap_songs.json"  # {"Artist - Title": true} = detect rap lines
 PS3_EXPORT = local_config.path("ps3_export_dir", None)  # None = no PS3 library (release copy)
 FIRST_NEW_ID = 45300
 PREVIEW_LEN = 30.0
@@ -387,12 +387,12 @@ def main():
     ap.add_argument("out_root", type=Path)
     ap.add_argument("--id", type=int)
     ap.add_argument("--reencode", action="store_true", help="always re-encode the video (H.264 High, 25 fps)")
-    ap.add_argument("--max-height", type=int, default=1080)
+    ap.add_argument("--max-height", type=int, default=int(os.environ.get("SINGSTAR_MAX_HEIGHT") or 1080))  # StarDex: Fassungen
     ap.add_argument("--track-name", default="HD720VideoDL")
     ap.add_argument("--performance-type", default="MALE_SOLO")
     ap.add_argument("--no-crop-preview", action="store_true", help="keep black borders/aspect in the preview")
-    ap.add_argument("--loudness", type=float, default=-12.0, help="target integrated loudness in LUFS")
-    ap.add_argument("--no-normalize", action="store_true", help="keep the original audio level")
+    ap.add_argument("--loudness", type=float, default=float(os.environ["SINGSTAR_LOUDNESS"]) if os.environ.get("SINGSTAR_LOUDNESS", "off") != "off" else -12.0, help="target integrated loudness in LUFS")
+    ap.add_argument("--no-normalize", action="store_true", default=os.environ.get("SINGSTAR_LOUDNESS") == "off", help="keep the original audio level")
     ap.add_argument("--adrs", default="0", metavar="HZ|auto",
                     help="vocal reduction (ADRS): upper band edge in Hz with one fixed window, or 'auto' = "
                          "window per segment from the Demucs stems (see adrs_auto.py); 0 = none")

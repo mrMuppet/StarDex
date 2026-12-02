@@ -46,7 +46,7 @@ def candidates() -> list[dict]:
     ps3_ids = {int(i) for i in re.findall(r'<SONG ID="(\d+)"', ps3)}
     ps3_keys = {key(m.group(2)) + key(m.group(1)) for m in
                 re.finditer(r"<TITLE>([^<]*)</TITLE>.*?<PERFORMANCE_NAME>([^<]*)", ps3, re.S)}
-    ids = TOOLS.parent / "song_ids.json"
+    ids = local_config.data_file("song_ids")
     us_keys = {key(k) for k in (json.loads(ids.read_text("utf-8")) if ids.exists() else {})}
     rows, seen = [], set()
     for d in sorted(p for p in PS2_ROOT.iterdir() if p.is_dir()):

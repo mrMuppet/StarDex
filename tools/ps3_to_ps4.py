@@ -15,6 +15,7 @@ the multi-song .chc layout is still unknown).
 """
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -237,8 +238,8 @@ def main() -> None:
     ap.add_argument("--name", default="SingStar Custom")
     ap.add_argument("--title-suffix", default="", help='appended to every song title, e.g. " (Duet Fix)"')
     ap.add_argument("--unsafe", action="store_true", help="allow song ids that do not match the pack label")
-    ap.add_argument("--loudness", type=float, default=-12.0, help="target loudness in LUFS (audio re-encoded)")
-    ap.add_argument("--no-normalize", action="store_true", help="copy audio unchanged")
+    ap.add_argument("--loudness", type=float, default=float(os.environ["SINGSTAR_LOUDNESS"]) if os.environ.get("SINGSTAR_LOUDNESS", "off") != "off" else -12.0, help="target loudness in LUFS (audio re-encoded)")
+    ap.add_argument("--no-normalize", action="store_true", default=os.environ.get("SINGSTAR_LOUDNESS") == "off", help="copy audio unchanged")
     ap.add_argument("--crf", type=int, default=18, help="re-encode video with this x264 CRF (0 = copy)")
     a = ap.parse_args()
 

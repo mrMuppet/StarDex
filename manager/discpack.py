@@ -57,8 +57,9 @@ def pending(cid: str) -> bool:
 
 
 def crf() -> int | None:
-    v = store.load("settings", {}).get("disc_crf")
-    return int(v) if v not in (None, "", "orig") else None
+    """Videos inside the disc pack: None = original, else the CRF they are re-encoded with (settings: Fassungen, PS4)."""
+    import versions
+    return versions.get()["ps4"]["disc_crf"]
 
 
 def reachable(f: ftplib.FTP) -> bool:

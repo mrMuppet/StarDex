@@ -19,7 +19,13 @@ import local_config  # tools/, on sys.path via library
 EXPORTED = local_config.path("toolbox_exports")
 KEYS_DB = local_config.path("toolbox_keys_db")
 PS2_ROOT = local_config.path("ps2_root")
-OUT = Path(__file__).parent / "data" / "editions.json"
+
+
+def out() -> Path:
+    """editions.json: in <library>/stardex/, without a library in manager/data/."""
+    lib = local_config.library_dir()
+    return lib / "editions.json" if lib else OUT
+OUT = Path(__file__).parent / "data" / "editions.json"  # without a library; see out()
 
 
 def clean(name: str) -> str:
@@ -78,15 +84,15 @@ def build() -> dict[int, list[str]]:
             sid = library.songid.ps4_id(ps3)
             if sid not in ed:
                 add(sid, "Eigener Song (PS3)" if ps3 >= 60000 else f"unbekannt ({m['gamever'] or 'PS3-Bibliothek'})")
-    OUT.parent.mkdir(exist_ok=True)
-    OUT.write_text(json.dumps({str(k): v for k, v in sorted(ed.items())}, ensure_ascii=False, indent=0), "utf-8")
+    out().parent.mkdir(parents=True, exist_ok=True)
+    out().write_text(json.dumps({str(k): v for k, v in sorted(ed.items())}, ensure_ascii=False, indent=0), "utf-8")
     return ed
 
 
 def load() -> dict[int, list[str]]:
-    if not OUT.exists():
+    if not out().exists():
         return build()
-    return {int(k): v for k, v in json.loads(OUT.read_text("utf-8")).items()}
+    return {int(k): v for k, v in json.loads(out().read_text("utf-8")).items()}
 
 
 if __name__ == "__main__":

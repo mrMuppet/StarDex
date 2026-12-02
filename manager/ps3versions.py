@@ -18,7 +18,8 @@ MAX_HEIGHT = 720
 
 def settings() -> dict:
     s = store.load("settings", {})
-    return {"keep": bool(s.get("ps3_keep", True)), "dir": s.get("ps3_dir") or DEFAULT_DIR}
+    import versions
+    return {"keep": versions.get(s)["ps3"]["keep"], "dir": str(library.local_config.storage(s)["ps3_dir"])}
 
 
 def needs_version(width: int, height: int) -> bool:

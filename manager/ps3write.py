@@ -30,18 +30,30 @@ TOOLS = library.ROOT / "tools"
 
 
 def ps3_source(s: dict) -> str | None:
-    """Which source a PS3 version is built from (PS3 library songs are on the PS3 already)."""
-    us = s["sources"].get("ultrastar", {})
-    if us.get("txt") and not us.get("duet") and s["id"] > 0:
-        return "ultrastar"
-    if "ps3disc" in s["sources"]:
-        return "ps3disc"
-    ps2 = s["sources"].get("ps2")
-    if ps2 and not ps2.get("skip"):
-        return "ps2"
-    if "ps4pkg" in s["sources"]:
-        return "ps4pkg"
-    return None
+    """Which source a PS3 version is built from: the song's master if the PS3 can use it (manager/sources.py).
+    PS3 library songs are on the PS3 already."""
+    import sources
+    return sources.ps3(s)
+
+
+def _pkg_loudness(s: dict):
+    """Loudness the PS2 song's PS4 package was made for (build.json, else the build report): the PS3 version is
+    adapted from it. False: no package, or its level is unknown while the PS3 wants a fixed level (-> convert the
+    disc again). None: level unknown, but the PS3 keeps the level anyway."""
+    import sources
+    import versions
+    p = s.get("pkgs", {}).get("ps2")
+    if not p or not Path(p["file"]).exists():
+        return False
+    try:
+        o = json.loads(sources.pkg_meta(p["file"]).read_text("utf-8")).get("opts") or {}
+        if "loudness" in o:
+            level = o["loudness"]
+            return False if level is None and versions.get()["ps3"]["loudness"] is not None else level
+    except (OSError, ValueError):
+        pass
+    m = re.search(r"-> (-?[\d.]+) LUFS", str((p.get("report") or {}).get("loudness", "")))
+    return float(m.group(1)) if m else -12.0  # packages from before build.json: always -12 LUFS
 
 
 def build_version(s: dict, src: str, log) -> Path:
@@ -49,9 +61,12 @@ def build_version(s: dict, src: str, log) -> Path:
     keep = ps3versions.stored(pid)
     # a stored version is only reused while its source is unchanged (e.g. GAP edited in the UltraStar .txt since)
     srcfile = {"ultrastar": s["sources"].get("ultrastar", {}).get("txt"),
-               "ps2": (s.get("pkg") or {}).get("file")}.get(src)
+               "ps2": (s.get("pkgs", {}).get("ps2") or {}).get("file")}.get(src)
     fresh = keep and (keep / "entry.json").exists() and not (
         srcfile and Path(srcfile).exists() and Path(srcfile).stat().st_mtime > (keep / "entry.json").stat().st_mtime)
+    import sources
+    if fresh and sources.stale(s, src, keep / "entry.json", keep / "build.json", "ps3"):
+        fresh = False  # e.g. new USDB version with the same .txt time
     if fresh and json.loads((keep / "entry.json").read_text("utf-8")).get("source") == src:
         log(f"{pid}: gespeicherte PS3-Fassung wird verwendet")
         return keep
@@ -63,13 +78,11 @@ def build_version(s: dict, src: str, log) -> Path:
         cmd = ["ps4pack", s["sources"]["ps4pkg"]["pack"], str(s["id"]), str(out)]
     elif src == "ps3disc":
         cmd = ["ps3disc", s["sources"]["ps3disc"]["export"], str(s["id"]), str(out)]
-    elif s.get("pkg") and s["pkg"]["source"] == "ps2" and Path(s["pkg"]["file"]).exists():
+    elif (pkg_level := _pkg_loudness(s)) is not False:
         # finished PS4 package from the same PS2 song: unpack + adapt (seconds) instead of converting the disc
         # again (minutes, vocal separation). PS2 videos are <= 720p, the picture is copied, the sound raised to PS3 level
-        rep = (s.get("pkgs", {}).get("ps2") or {}).get("report") or {}
-        m = re.search(r"-> (-?[\d.]+) LUFS", str(rep.get("loudness", "")))
-        cmd = ["pkg", s["pkg"]["file"], str(s["id"]), str(out), "--source", "ps2",
-               "--pkg-loudness", m.group(1) if m else "-12"]
+        cmd = ["pkg", s["pkgs"]["ps2"]["file"], str(s["id"]), str(out), "--source", "ps2",
+               "--pkg-loudness", str(pkg_level if pkg_level is not None else -12.0)]
     else:
         ps2 = s["sources"]["ps2"]
         cmd = ["ps2", ps2["iso"], str(s["id"]), str(out), "--lang", ps2.get("lang", "EN")]
@@ -78,6 +91,7 @@ def build_version(s: dict, src: str, log) -> Path:
                        encoding="utf-8", errors="replace", cwd=TOOLS)
     if p.returncode:
         raise RuntimeError((p.stdout + p.stderr).strip().splitlines()[-1])
+    sources.write_build(out / "build.json", s, src, "ps3")
     return out
 
 

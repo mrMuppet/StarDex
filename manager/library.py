@@ -4,6 +4,7 @@ The PS4 id is the common key: official ids are the same on PS2/PS3/PS4, own PS3 
 (tools/songid.ps4_id), UltraStar songs have their id in song_ids.json.
 """
 import json
+import os
 import re
 import sys
 import unicodedata
@@ -12,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+import local_config  # noqa: E402
 import songid  # noqa: E402
 
 import editions  # noqa: E402
@@ -28,7 +30,7 @@ def ps2_index(cfg: dict, force: bool = False) -> list[dict]:
     root = path(cfg.get("ps2_root") or "ps2")
     if not root.is_dir():
         return []
-    sig = sorted(d.name for d in root.iterdir() if d.is_dir())
+    sig = [str(root)] + sorted(d.name for d in root.iterdir() if d.is_dir())  # folder moved: paths in the rows change
     cache = DATA / "ps2_index.json"
     if cache.exists() and not force:
         c = json.loads(cache.read_text("utf-8"))
@@ -56,12 +58,12 @@ def ps3_discs(cfg: dict) -> list[dict]:
     return out
 
 
-PATH_KEYS = ("ultrastar_dir", "ps3_export_dir", "ps3_imports", "ps2_root", "console_imports")
-PKG_SUBDIRS = {"ultrastar": "batch", "ps3disc": "batch_ps3disc", "ps3lib": "batch_ps3", "ps2": "batch_ps2"}
+PATH_KEYS = local_config.SOURCE_KEYS  # source folders (settings "Speicherorte")
+PKG_SUBDIRS = local_config.PKG_SUBDIRS_OLD  # old layout; with a library folder: local_config.PKG_SUBDIRS
 
 
 def load_config() -> dict:
-    """config.json, overridden by the storage folders from the settings (data/settings.json "paths").
+    """config.json + the storage folders (tools/local_config.storage: library folder or the old single folders).
     On the first start config.json is created from config.example.json (folders under songs/ in the project)."""
     cfg_p = Path(__file__).parent / "config.json"
     if not cfg_p.exists():
@@ -69,15 +71,16 @@ def load_config() -> dict:
         for k in PATH_KEYS:
             path(json.loads(cfg_p.read_text("utf-8"))[k]).mkdir(parents=True, exist_ok=True)
     cfg = json.loads(cfg_p.read_text("utf-8"))
-    try:
-        paths = json.loads((DATA / "settings.json").read_text("utf-8")).get("paths", {})
-    except (OSError, ValueError):
-        paths = {}
+    st = local_config.storage()
     for k in PATH_KEYS:
-        if paths.get(k):
-            cfg[k] = paths[k]
-    cfg["pkg_root"] = paths.get("pkg_root") or str(ROOT / "build")
-    cfg["pkg_dirs"] = {k: str(Path(cfg["pkg_root"]) / v) for k, v in PKG_SUBDIRS.items()}
+        if st.get(k):
+            cfg[k] = str(st[k])
+    cfg["library_root"] = str(st["root"]) if st["root"] else None
+    cfg["song_ids"] = str(local_config.data_file("song_ids"))  # library data: <library>/stardex/
+    cfg["ps2_choice"] = str(local_config.data_file("ps2_choice"))
+    cfg["external"] = {k: str(v) for k, v in st["external"].items()}
+    cfg["pkg_root"] = str(st["pkg_root"])
+    cfg["pkg_dirs"] = {k: str(Path(cfg["pkg_root"]) / v) for k, v in st["pkg_subdirs"].items()}
     cfg["pkg_dirs"]["ps4pkg"] = str(path(cfg["console_imports"]) / "PS4")  # packages taken over from the PS4
     return cfg
 
@@ -170,13 +173,19 @@ def pkg_index(cfg: dict) -> dict[str, dict[int, dict]]:
                 if r.get("label"):
                     reports[r["label"]] = r
         pk = {}
-        for f in (d / "pkgs").glob("*-CUSA00033_*-*.pkg"):
-            label = f.stem.split("-")[-1]
+        try:  # scandir: on Windows the listing already carries the sizes (no extra access per file on Q:)
+            entries = list(os.scandir(d / "pkgs"))
+        except OSError:
+            entries = []
+        for e in entries:
+            if not (e.name.endswith(".pkg") and "-CUSA00033_" in e.name):
+                continue
+            label = e.name[:-4].split("-")[-1]
             try:
                 sid = songid.id_from_label(label)
             except ValueError:
                 continue
-            pk[sid] = {"file": str(f), "label": label, "mb": round(f.stat().st_size / 2**20),
+            pk[sid] = {"file": e.path, "label": label, "mb": round(e.stat().st_size / 2**20),
                        "report": reports.get(label, {})}
         out[src] = pk
     return out
@@ -286,6 +295,8 @@ def build(cfg: dict) -> dict[int, dict]:
                     s["meta"][mk] = h[k]
             if h.get("VIDEO"):
                 src["video"] = str(folder / h["VIDEO"])
+            if h.get("AUDIO") or h.get("MP3"):
+                src["audio"] = str(folder / (h.get("AUDIO") or h["MP3"]))
             txt = sorted(folder.glob("*.txt"))
             if txt:
                 src["txt"] = str(txt[0])
@@ -306,9 +317,12 @@ def build(cfg: dict) -> dict[int, dict]:
                 s["pkgs"][src] = p
 
     # preferred package + duplicate hints (same artist/title under different ids)
+    import sources  # one rule for the master source of every target (manager/sources.py)
+    chosen = sources.choices()
     by_key: dict[str, list[int]] = {}
     for s in songs.values():
-        s["pkg"] = next((s["pkgs"][k] | {"source": k} for k in SOURCE_ORDER if k in s["pkgs"]), None)
+        s["master"], s["master_chosen"] = sources.master(s, chosen)
+        s["pkg"] = sources.pick_pkg(s)
         s["key"] = norm(s["artist"]) + "|" + norm(s["title"])
         if s["id"] > 0:  # new (unconverted) UltraStar folders have no stable id yet
             by_key.setdefault(s["key"], []).append(s["id"])
@@ -324,6 +338,7 @@ def build(cfg: dict) -> dict[int, dict]:
             s["editions"] = [e for e in s["editions"] if not e.startswith("unbekannt")]
         s["issues"] = quality.issues(s)
     mark_duets(songs)
+    sources.formats_all(songs)
     return songs
 
 

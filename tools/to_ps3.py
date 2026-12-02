@@ -14,6 +14,7 @@ PS3 id: official ids stay, own songs 45xxx (PS4) <-> 60xxx (PS3), as in songid.p
 """
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -135,23 +136,27 @@ def pack_to_ps3(pack: Path, ps4: int, out: Path, source: str, ps4_media: bool = 
     finish(out, pid, song, {"source": source, "video": f'{v["w"]}x{v["h"]}'})
 
 
-def from_ultrastar(song_dir: Path, ps4: int, out: Path, loudness: float) -> None:
+def _level(loudness: float | None) -> list:
+    return ["--no-normalize"] if loudness is None else ["--loudness", loudness]
+
+
+def from_ultrastar(song_dir: Path, ps4: int, out: Path, loudness: float | None) -> None:
     tmp = out.parent / f"_tmp_{out.name}"
     shutil.rmtree(tmp, ignore_errors=True)
     try:
         print(run([sys.executable, TOOLS / "us_to_ps4.py", song_dir, tmp, "--id", ps4, "--adrs", "auto",
-                   "--max-height", "720", "--loudness", loudness]).strip())
+                   "--max-height", "720", *_level(loudness)]).strip())
         pack_to_ps3(next(tmp.glob("Prod_Sku_*")), ps4, out, "ultrastar")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def from_ps2(iso: Path, sid: int, out: Path, lang: str, loudness: float) -> None:
+def from_ps2(iso: Path, sid: int, out: Path, lang: str, loudness: float | None) -> None:
     tmp = out.parent / f"_tmp_{out.name}"
     shutil.rmtree(tmp, ignore_errors=True)
     try:
         print(run([sys.executable, TOOLS / "ps2_to_ps4.py", iso, sid, tmp, "--lang", lang,
-                   "--loudness", loudness]).strip())
+                   *_level(loudness)]).strip())
         pack_to_ps3(next(tmp.glob("Prod_Sku_*")), sid, out, "ps2")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -184,17 +189,23 @@ def main():
     ap.add_argument("args", nargs="+")
     ap.add_argument("--ps4-id", type=int)
     ap.add_argument("--lang", default="EN")
-    ap.add_argument("--loudness", type=float, default=PS3_LOUDNESS)
+    env = os.environ.get("SINGSTAR_PS3_LOUDNESS")  # StarDex: Fassungen, "off" = level unchanged
+    ap.add_argument("--loudness", type=float, default=PS3_LOUDNESS if env in (None, "") else None if env == "off" else float(env))
+    ap.add_argument("--no-normalize", action="store_true", help="keep the level (same as SINGSTAR_PS3_LOUDNESS=off)")
     ap.add_argument("--pkg-loudness", type=float, default=-12.0, help="kind pkg: loudness the package was made for")
     ap.add_argument("--source", default="ps4pkg", help="kind pkg: source name stored in entry.json")
     a = ap.parse_args()
+    if a.no_normalize:
+        a.loudness = None
+    # the PS4 converters run below read their defaults from SINGSTAR_LOUDNESS (set for PS4 packages): PS3 level here
+    os.environ["SINGSTAR_LOUDNESS"] = "off" if a.loudness is None else str(a.loudness)
     if a.kind == "pkg":  # our finished PS4 package (.pkg): much faster than converting the source again
         pkg, sid, out = Path(a.args[0]), int(a.args[1]), Path(a.args[2])
         tmp = out.parent / f"_pkg_{out.name}"
         shutil.rmtree(tmp, ignore_errors=True)
         try:
             run(["dotnet", TOOLS / "PkgTool" / "PkgTool.Core.dll", "pkg_extract", pkg, tmp])
-            pack_to_ps3(next(tmp.glob("uroot/Prod_Sku_*")), sid, out, a.source, gain=a.loudness - a.pkg_loudness)
+            pack_to_ps3(next(tmp.glob("uroot/Prod_Sku_*")), sid, out, a.source, gain=0.0 if a.loudness is None else a.loudness - a.pkg_loudness)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
     elif a.kind == "ultrastar":

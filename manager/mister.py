@@ -44,7 +44,10 @@ SOURCE_NAMES = {"ps3disc": "PS3-Disc", "ps3lib": "PS3-Bibliothek", "ps4pkg": "PS
 # ---------------------------------------------------------------- settings
 def settings() -> dict:
     s = store.load("settings", {})
-    return {"dir": s.get("mister_dir") or DEFAULT_DIR, "normalize": bool(s.get("mister_normalize"))}
+    import versions
+    v = versions.get(s)["mister"]
+    return {"dir": str(library.local_config.storage(s)["mister_dir"]), "normalize": v["loudness"] is not None,
+            "loudness": v["loudness"], "keep": v["keep"]}
 
 
 def password(cid: str) -> str:
@@ -73,24 +76,10 @@ def source(s: dict) -> dict | None:
     """Where the MiSTer version of a library song comes from (cheap, no file access for the library list):
     {"kind": "ultrastar", "folder", "txt"} - the UltraStar folder as it is, or
     {"kind": "singstar", "via", "dir"} - a SingStar song folder (melody*.xml + video.mp4, sound inside the video)
-    converted to UltraStar first (tools/ss_to_us.py). None: nothing usable (PS2 song without a PS4 package)."""
-    srcs = s.get("sources", {})
-    us = srcs.get("ultrastar")
-    if us and us.get("exists") and us.get("txt"):
-        return {"kind": "ultrastar", "folder": us["folder"], "txt": us["txt"]}
-    for k in ("ps3disc", "ps3lib"):  # original SingStar media first
-        if srcs.get(k, {}).get("dir") and not srcs[k].get("skip"):
-            return {"kind": "singstar", "via": k, "dir": srcs[k]["dir"]}
-    if srcs.get("ps4pkg"):
-        return {"kind": "singstar", "via": "ps4pkg", "dir": str(Path(srcs["ps4pkg"]["pack"]) / str(srcs["ps4pkg"]["id"]))}
-    if s.get("pkg") and s["id"] > 0:
-        return {"kind": "singstar", "via": "pkg", "dir": None}
-    if s.get("ps3_id"):
-        import ps3versions
-        d = ps3versions.stored(s["ps3_id"])
-        if d:
-            return {"kind": "singstar", "via": "ps3ver", "dir": str(d)}
-    return None
+    converted to UltraStar first (tools/ss_to_us.py). None: nothing usable (PS2 song without a PS4 package).
+    The song's master source wins if the MiSTer can use it (manager/sources.py)."""
+    import sources
+    return sources.mister(s)
 
 
 def folder_name(s: dict) -> str | None:
@@ -347,9 +336,11 @@ class ExportJob(consoles.Job):
         else:
             self._show(s["id"], f"{name}: SingStar → UltraStar ({SOURCE_NAMES.get(src['via'], src['via'])})")
             folder, txt, media = singstar_folder(s, src, self.library)
-        r = to_mister.convert(folder, out_dir(s), NORMALIZE_LUFS if st["normalize"] else None,
+        r = to_mister.convert(folder, out_dir(s), st["loudness"],
                               log=lambda t: self.log.append(f"{name}: {t}"), progress=prog,
                               cancelled=lambda: self.cancelled, txt=txt, media=media)
+        import sources
+        sources.write_build(out_dir(s) / "build.json", s, sources.mister_src_key(src, s), "mister")
         self._show(s["id"], f"{name}: wartet auf Übertragung")
         return r
 
@@ -469,6 +460,8 @@ class ExportJob(consoles.Job):
         f.rename(tmp, dst)
         if have is not None:
             rmtree(f, old)
+        if not settings()["keep"]:  # Fassungen: MiSTer version not kept on the PC, built again when needed
+            shutil.rmtree(local, ignore_errors=True)
 
     def _finish(self, c: dict):
         if not self.do_restart:

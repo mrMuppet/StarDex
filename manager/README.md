@@ -10,8 +10,15 @@ Lokale Web-App zum Verwalten einer eigenen SingStar-Songsammlung für **PS4** (C
 ## Funktionen
 
 ### Bibliothek
-- Alle Songs aus allen Quellen in einer Tabelle, zusammengeführt über die PS4-Song-ID. Quellen-Reihenfolge: UltraStar > PS3-Disc > PS3-Bibliothek > PS2.
-- Spalten: Cover, Interpret, Titel, Edition, ID, Quelle, Paketgröße, wie oft gesungen; dazu je Konsole der Status (installiert / in `/data/pkg` / im Disc-Pack / vorgemerkt / fehlt).
+- Alle Songs aus allen Quellen in einer Tabelle, zusammengeführt über die PS4-Song-ID.
+- **Master-Quelle**: je Song eine Quelle, aus der PS4-Paket, PS3-Fassung und MiSTer-Ordner gebaut werden
+  (`manager/sources.py`). Automatisch UltraStar > PS3-Disc > PS3-Bibliothek > PS2 > übernommenes PS4-Paket; in der
+  Detailansicht unter „Quelle & Fassungen“ pro Song wählbar (`data/source_choice.json`). Kann ein Ziel die
+  Master-Quelle nicht verwenden (z. B. UltraStar-Duett auf der PS3), nimmt es die nächste und sagt warum.
+  In der Spalte „Quelle“ ist der Master umrandet (★ = selbst gewählt), weitere Quellen sind blass.
+- Spalte „Fassungen“: je Ziel (PS4 / PS3 / MiSTer) der Stand am PC – ✓ gebaut bzw. passt schon, ↻ aus anderer
+  Quelle als dem Master gebaut (neu bauen), ○ baubar, – nicht möglich; Tooltip mit Quelle und Grund. Filter „Fassungen“.
+- Weitere Spalten: Cover, Interpret, Titel, Edition, ID, wie oft gesungen; dazu je Konsole der Status (installiert / in `/data/pkg` / im Disc-Pack / vorgemerkt / fehlt).
 - **Editionen:** Herkunft jedes Songs, z. B. „SingStar ABBA (Europe)“. Sie wird aus Toolbox-Exporten, Disc-Seriennummern (PS3 `keys.db`, PS2 `SYSTEM.CNF`) oder „UltraStar“ / „Eigener Song“ ermittelt.
 - Suche, Sortierung und Filter: Quelle, Konsole, „nur auf Konsole“, Favoriten (irgendwo / auf allen / je Konsole), schon gesungen oder nie gesungen, Duette.
 - **Duett**-Kennzeichen für Songs mit zwei verschiedenen Stimmen: UltraStar `P1`/`P2`, SingStar mit zwei `<TRACK>`s (auch PS2-Discs). Der Wechselgesang auf einer Spur (`Solo 1`/`Solo 2`) zählt nicht.
@@ -81,7 +88,29 @@ Lokale Web-App zum Verwalten einer eigenen SingStar-Songsammlung für **PS4** (C
 
 ### Sonstiges
 - Aufgabenliste mit Fortschritt, Protokoll und Abbrechen; Verlauf aller Änderungen.
-- Speicherorte einstellbar. Den Ordner mit den PS4-Paketen kann man auf Wunsch samt Inhalt verschieben.
+- **Ein Bibliotheksordner** (Einstellungen → Bibliothek, `tools/local_config.storage`, `manager/storage.py`):
+  `quellen/{ultrastar, ps3-bibliothek, ps3-discs, ps2-discs, von-konsolen}` = Originale, nur gelesen;
+  `fassungen/{ps4/<quelle>, ps3, mister}` = was StarDex daraus baut;
+  `stardex/` = Daten der Bibliothek (Einstellungen, `song_ids.json`, `ps2_choice.json`, Entscheidungen, Wunschliste,
+  Master-Wahl, Konsolen-Stände, Verlauf, Sicherungen). In der Installation (`manager/data/`) bleiben nur der Verweis
+  auf die Bibliothek, Passwörter (`secrets.json`) und Caches – nach einer Neuinstallation den Ordner wieder öffnen.
+  Einzelne Quellen können „extern“ liegen (Pfad je Quelle in den Einstellungen, z. B. der Toolbox-Export).
+  Verschieben: den ganzen Ordner im Explorer verschieben und den neuen Ort öffnen.
+  Alte Installationen mit Einzelordnern: beim Anlegen der Bibliothek bleiben die bisherigen Quellordner als externe
+  Quellen, nur die fertigen Fassungen ziehen in `fassungen/` (umgeschaltet wird erst, wenn alles da ist).
+- **Schnellfilter** über der Liste: nur, was zu tun ist (fehlt auf einer Konsole, wartet auf Installation, veraltet,
+  ohne PS4-Paket, neu, zum Entfernen, nur auf Konsole) und nur, wenn es etwas gibt.
+- **„veraltet“**: Beim Bauen schreibt StarDex zu jeder Fassung eine `build.json` (Quelle + Größe/Zeit der
+  Quelldateien; PS4: `<paket>.pkg.build.json`). Ändert sich die UltraStar-Quelle danach (GAP, neue USDB-Version),
+  zeigt „Fassungen“ ↻. Ältere Fassungen ohne `build.json` werden über die Dateizeit verglichen. SingStar-Quellen
+  (Discs, ISOs) ändern sich nicht und gelten immer als aktuell; geänderte Konverter merkt StarDex nicht.
+- **Fassungen-Optionen** (Einstellungen → Fassungen, `manager/versions.py`, Einstellung `versions`): je Gerät
+  „Am PC behalten“, Lautheit (LUFS oder unverändert), Video und Stimmreduzierung in einer Tabelle. Vorgaben wie bisher:
+  PS4 −12 LUFS, bis 1080p; PS3 −10 LUFS; MiSTer unverändert. Fest und nur angezeigt: PS4-Pakete bleiben immer
+  (Disc-Pack, PS3-/MiSTer-Fassungen von PS2-Songs entstehen daraus), PS3 höchstens 720p, MiSTer 640×360 MPEG-1.
+  Die Konverter bekommen die Werte als Umgebungsvariablen (`SINGSTAR_LOUDNESS`, `SINGSTAR_MAX_HEIGHT`,
+  `SINGSTAR_PS3_LOUDNESS`, wie `SINGSTAR_ADRS`); die `build.json` jeder Fassung hält sie unter `opts` fest, eine
+  geänderte Option zeigt die damit gebauten Fassungen als ↻ veraltet (mit Grund im Tooltip).
 - Oberfläche auf Deutsch oder Englisch (`i18n.js`).
 
 ## Hinweise

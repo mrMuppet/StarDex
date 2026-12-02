@@ -42,14 +42,18 @@ import ps3versions
 import ps4names
 import pull
 import ps3write
+import sources
+import storage
 import store
 import usdb
 import userdata
 import usdbdl
 import usdbinfo
 import usdbupdates
+import versions
 
 app = Flask(__name__, static_folder=None)
+storage.adopt_on_start()  # library data still in manager/data -> <library>/stardex (once)
 cfg = library.load_config()
 state = {"songs": None, "built": 0}
 lock = threading.Lock()
@@ -62,6 +66,8 @@ def settings_apply():
     cfg.update(new)
     st = store.load("settings", {})
     cfg["consoles"] = consoles.migrate(new, st)
+    editions.PS2_ROOT = library.path(cfg["ps2_root"])  # module constant, read at import
+    versions.apply_env()  # loudness / video size of the built versions, read by the converters
     # vocal separation for the vocal reduction (ADRS): read by us_to_ps4.py / ps2_to_ps4.py in every build
     os.environ["SINGSTAR_ADRS"] = st.get("adrs", "full")
 
@@ -160,6 +166,8 @@ def merged() -> list[dict]:
                            else "failed" if mstate.get(str(s["id"]), {}).get("error") else "no")
         row["on"] = on
         row["mister"] = bool(mister.source(s))
+        row["master"], row["master_chosen"] = s.get("master"), s.get("master_chosen")
+        row["fmt"] = s.get("fmt")
         out.append(row)
     # songs on consoles without a song on the PC (PS4: names from the song db; PS3: from songs_4_0.xml)
     known, extra = set(songs()), {}
@@ -254,7 +262,8 @@ def consoles_info() -> list[dict]:
 
 @app.get("/api/library")
 def api_library():
-    return jsonify({"songs": merged(), "built": state["built"], "consoles": consoles_info(), "count": len(songs())})
+    return jsonify({"songs": merged(), "built": state["built"], "consoles": consoles_info(), "count": len(songs()),
+                    "library_root": cfg.get("library_root")})
 
 
 @app.get("/api/status")
@@ -299,6 +308,7 @@ def api_song(sid):
     if s.get("pkg") and Path(s["pkg"]["file"]).exists():
         d["media"].append("pkg")  # unpacked only when played
     d["charts"] = userdata.charts(sid, console_ids())
+    d["usable"] = sources.usable(s)
     return jsonify(d)
 
 
@@ -429,7 +439,7 @@ def api_edit(sid):
         changed.append(f"{tag}: {old_head.get(tag, '')!r} → {val!r}")
     if not changed:
         return jsonify(ok=True, changed=[])
-    bdir = store.DATA / "backups" / "ultrastar"
+    bdir = store.backups() / "ultrastar"
     bdir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(txt, bdir / f"{txt.stem}_{time.strftime('%Y%m%d-%H%M%S')}.txt")
     txt.write_bytes((b"\xef\xbb\xbf" if bom else b"") + "".join(lines).encode(enc, errors="replace"))
@@ -449,12 +459,8 @@ def api_edit(sid):
 
 
 def best_source(s: dict, want: str | None = None) -> str | None:
-    usable = [k for k in library.SOURCE_ORDER if k in s["sources"] and not s["sources"][k].get("skip")
-              and k != "ps4pkg"  # taken-over PS4 packages are finished packages, nothing to build
-              and not (k == "ultrastar" and not s["sources"][k].get("txt"))]
-    if want in usable:
-        return want
-    return usable[0] if usable else None
+    """Source a PS4 package is built from: want if usable, else the song's master (manager/sources.py)."""
+    return sources.ps4_build(s, want)
 
 
 def start_build(items: list, title: str | None = None, targets: list[str] | None = None) -> consoles.BuildJob:
@@ -558,6 +564,20 @@ def api_deploy_run():
         return jsonify(ok=False, error="Für diese Konsole läuft schon ein Auftrag"), 409
     store.save("deploy_pending", pend)
     return jsonify(ok=True, job=start_deploy(cid, ids))
+
+
+@app.post("/api/song/<int:sid>/source")
+def api_song_source(sid):
+    """Choose the song's master source ({"source": key}, null = automatic). Every target uses it if it can."""
+    s = song_or_404(sid)
+    src = request.get_json(force=True).get("source")
+    if src and src not in sources.usable(s):
+        return jsonify(ok=False, error="Diese Quelle ist für den Song nicht verwendbar"), 400
+    sources.set_choice(sid, src)
+    store.log("source", f"{s['artist']} – {s['title']}: Master-Quelle "
+                        + (sources.LABEL[src] if src else "automatisch"))
+    reload_pc()
+    return jsonify(ok=True)
 
 
 @app.post("/api/song/<int:sid>/rebuild")
@@ -996,7 +1016,7 @@ def api_usdb_download():
     force = bool(b.get("force"))
     if force:  # update: keep the current .txt (own GAP/text edits) before it is replaced
         known = usdbupdates.local_songs(cfg)
-        bdir = store.DATA / "backups" / "ultrastar"
+        bdir = store.backups() / "ultrastar"
         bdir.mkdir(parents=True, exist_ok=True)
         for i in ids:
             for txt in (known[i].glob("*.txt") if i in known else []):
@@ -1118,7 +1138,17 @@ def api_settings():
             st.pop("ps4", None)
             st.pop("ps3", None)
         move = None
-        if isinstance(b.get("paths"), dict):
+        if isinstance(b.get("external"), dict) and cfg.get("library_root"):  # sources outside the library folder
+            ext = {}
+            for k, v in b["external"].items():
+                v = (v or "").strip().strip('"')
+                if k not in library.PATH_KEYS or not v:
+                    continue
+                if not Path(v).is_absolute():
+                    return jsonify(ok=False, error=f"{storage.LABEL[k]}: bitte einen vollständigen Pfad angeben"), 400
+                ext[k] = v
+            st.setdefault("paths", {})["external"] = ext
+        if isinstance(b.get("paths"), dict) and not cfg.get("library_root"):  # old single folders
             old_paths = dict(st.get("paths", {}))
             st["paths"] = {k: v.strip() for k, v in b["paths"].items()
                            if k in (*library.PATH_KEYS, "pkg_root") and isinstance(v, str) and v.strip()}
@@ -1128,18 +1158,19 @@ def api_settings():
                 move = (old_root, new_root)
         if b.get("adrs") in ("full", "nodemucs", "off"):
             st["adrs"] = b["adrs"]
-        if "disc_crf" in b:
-            st["disc_crf"] = int(b["disc_crf"]) if str(b["disc_crf"]).isdigit() else None
+        if isinstance(b.get("versions"), dict):  # Fassungen: options per target (manager/versions.py)
+            try:
+                st["versions"] = versions.clean(b["versions"])
+            except (TypeError, ValueError):
+                return jsonify(ok=False, error="Lautheit: bitte eine Zahl wie -12 angeben"), 400
+            for k in ("ps3_keep", "mister_normalize", "disc_crf"):  # old single settings, now in "versions"
+                st.pop(k, None)
         if b.get("lang") in ("de", "en"):
             st["lang"] = b["lang"]
-        if "ps3_keep" in b:
-            st["ps3_keep"] = bool(b["ps3_keep"])
         if b.get("ps3_dir"):
             st["ps3_dir"] = b["ps3_dir"].strip()
         if b.get("mister_dir"):
             st["mister_dir"] = b["mister_dir"].strip()
-        if "mister_normalize" in b:
-            st["mister_normalize"] = bool(b["mister_normalize"])
         store.save("settings", st)
         for cid, pw in mister_pw.items():
             mister.set_password(cid, pw)
@@ -1164,8 +1195,33 @@ def api_settings():
     return jsonify({"consoles": consoles_info(), "disc_crf": discpack.crf(), "adrs": store.load("settings", {}).get("adrs", "full"), "usdb_user": sec.get("usdb_user", ""),
                     "usdb_pass_set": bool(sec.get("usdb_pass")), "ps3_keep": p3["keep"], "ps3_dir": p3["dir"],
                     "ps3_usage": ps3versions.usage(), "paths": paths, "mister_dir": mister.settings()["dir"],
+                    "storage": storage.current(), "versions": versions.get(), "versions_fixed": versions.FIXED,
                     "mister_normalize": mister.settings()["normalize"],
                     "lang": store.load("settings", {}).get("lang", "de")})
+
+
+@app.post("/api/library/open")
+def api_library_open():
+    """Open or create the library folder {"root", "create": bool}. Without create a new folder only reports what
+    would happen ({"need_create": …}); an existing library (with stardex/) is opened right away."""
+    b = request.get_json(force=True)
+    try:
+        r = storage.open_library(b.get("root", ""), bool(b.get("create")))
+    except (ValueError, OSError) as e:
+        return jsonify(ok=False, error=str(e)), 400
+    if "need_create" in r:
+        return jsonify(ok=True, need_create=r["need_create"])
+    job = r.get("job")
+    if job:
+        def after():
+            settings_apply()
+            reload_pc()
+        job.after = after
+        job.start()
+    else:
+        settings_apply()
+        reload_pc()
+    return jsonify(ok=True, job=job.id if job else None, root=r.get("opened") or r.get("created"))
 
 
 @app.get("/api/tools")

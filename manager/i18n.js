@@ -195,6 +195,29 @@ const EN = {
   'danach StarCore neu starten (beendet einen laufenden Core; die Karaoke-App liest neue Songs nur beim Start)': 'restart StarCore afterwards (stops a running core; the karaoke app reads new songs only when it starts)',
 
   ' Zuerst in den Einstellungen das FTP-Passwort eintragen.': ' Enter the FTP password in the settings first.',
+  'Fassungen': 'Versions', 'Alle Fassungen': 'All versions', 'Quelle & Fassungen': 'Source & versions', 'Master-Quelle': 'Master source',
+  'automatisch': 'automatic', 'Ziel': 'Target', 'Stand am PC': 'State on the PC', 'aus Quelle': 'from source',
+  'gebaut': 'built', 'passt schon': 'already fits', 'aus anderer Quelle': 'from another source', 'baubar': 'can be built',
+  'nicht möglich': 'not possible', 'baubar, fehlt noch': 'can be built, missing', '↻ aus anderer Quelle als der Master': '↻ from another source than the master',
+  '★ Master selbst gewählt': '★ master chosen by hand', 'weitere Quelle': 'further source', 'PS3-Fassung': 'PS3 version',
+  'Daraus werden PS4, PS3 und MiSTer gebaut, sofern das Ziel diese Quelle verwenden kann.': 'PS4, PS3 and MiSTer are built from it if the target can use this source.',
+  'Welche Fassung es am PC gibt: ✓ gebaut · ↻ aus anderer Quelle als der Master · ○ baubar · – nicht möglich': 'Which version exists on the PC: ✓ built · ↻ from another source than the master · ○ can be built · – not possible',
+  'Fassungen': 'Versions', 'Am PC behalten': 'Keep on the PC', 'Lautheit': 'Loudness', 'Video': 'Video', 'Stimmreduzierung': 'Vocal reduction',
+  'unverändert': 'unchanged', 'ja': 'yes', 'Original, bis 1080p (Standard)': 'original, up to 1080p (default)', 'verkleinert auf 720p': 'scaled down to 720p',
+  'im Disc-Pack:': 'in the disc pack:', 'gibt es auf dem MiSTer nicht': 'not available on the MiSTer',
+  'an – für alle Songs (Gesang wird abgetrennt, langsam)': 'on – all songs (vocals separated, slow)', 'nur PS2-Songs mit eigener Gesangsspur': 'only PS2 songs with their own vocal track', 'aus (am schnellsten)': 'off (fastest)',
+  'gilt für PS4 und PS3 – die PS3-Fassung eines PS2-Songs entsteht aus dem PS4-Paket': 'applies to PS4 and PS3 – the PS3 version of a PS2 song is made from the PS4 package',
+  'mit Lautheit wird der Ton immer nach Ogg Vorbis umgewandelt': 'with loudness the sound is always converted to Ogg Vorbis',
+  'Öffnen': 'Open', 'Öffnen oder anlegen': 'Open or create', 'Willkommen bei StarDex': 'Welcome to StarDex', 'Ort': 'Location', 'Inhalt': 'Contents',
+  'Anlegen': 'Create', 'Bibliothek geöffnet.': 'Library opened.', '× Filter aufheben': '× clear filter', 'Veraltet': 'Outdated', 'Ohne PS4-Paket': 'Without PS4 package',
+  'Neu': 'New', 'Zum Entfernen': 'To remove', 'Nur auf Konsole': 'Only on a console',
+  'veraltet': 'outdated', '↻ veraltet (Quelle seitdem geändert)': '↻ outdated (source changed since)', '⇄ aus anderer Quelle als der Master': '⇄ from another source than the master',
+  'Bibliotheksordner': 'Library folder', 'Umzug prüfen': 'Check move', 'zeigt erst, was verschoben würde – noch ändert sich nichts': 'shows what would be moved first – nothing changes yet',
+  'Ordner': 'Folder', 'liegt jetzt in': 'is now in', 'extern lassen': 'keep external', 'von → nach': 'from → to', 'wie': 'how',
+  'umbenennen (sofort)': 'rename (instant)', 'kopieren': 'copy', 'bleibt extern': 'stays external', 'liegt schon dort': 'already there',
+  'nicht vorhanden – wird angelegt': 'not there – will be created', 'Jetzt umziehen': 'Move now', 'Bibliotheksordner übernehmen': 'Use library folder',
+  'UltraStar-Songs': 'UltraStar songs', 'PS3-Bibliothek (Toolbox-Export)': 'PS3 library (Toolbox export)', 'Eingelesene PS3-Discs': 'Imported PS3 discs',
+  'PS2-Discs': 'PS2 discs', 'Von Konsolen übernommen': 'Taken over from consoles', 'PS4-Pakete': 'PS4 packages', 'PS3-Fassungen': 'PS3 versions', 'MiSTer-Fassungen': 'MiSTer versions',
 };
 const RULES = [
   [/^(.+ GB) nach$/, '$1 to'],
@@ -306,6 +329,12 @@ const RULES = [
   [/^(.+) einlesen$/, 'Import $1'], [/^(.+) bauen$/, 'Build $1'],   // generic, keep last
 ];
 const PHRASES = [
+  ['Master-Quelle (selbst gewählt)', 'Master source (chosen by hand)'], ['Master-Quelle (automatisch)', 'Master source (automatic)'],
+  [': daraus werden PS4, PS3 und MiSTer gebaut', ': PS4, PS3 and MiSTer are built from it'], [' – aus ', ' – from '],
+  ['Paket aus ', 'Package from '], [', neu bauen aus ', ', rebuild from '], ['PS3-Fassung aus ', 'PS3 version from '],
+  [' geht für die PS3 nicht', ' cannot be used for the PS3'], [' geht für den MiSTer nicht', ' cannot be used for the MiSTer'],
+  ['UltraStar-Duett (kann die PS3 nicht)', 'UltraStar duet (the PS3 cannot do it)'], ['PS2-Song: erst PS4-Paket bauen', 'PS2 song: build the PS4 package first'],
+  ['keine verwendbare Quelle', 'no usable source'],
   ['offline · Stand ', 'offline · as of '], ['offline · ', 'offline · '], [' installiert', ' installed'], [' in /data/pkg', ' in /data/pkg'],
   [' · frei ', ' · free '], ['nicht gelesen', 'not read'], ['gerade eben', 'just now'], [' Songs', ' songs'],
   ['ausgewählt', 'selected'], ['Favorit auf ', 'Favourite on '], [' und ', ' and '],

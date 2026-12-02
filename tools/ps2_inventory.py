@@ -50,7 +50,7 @@ def main():
     ps3_keys = {key(m.group(3)) + key(m.group(2))
                 for m in re.finditer(r'<SONG ID="(\d+)".*?<TITLE>([^<]*)</TITLE>.*?<PERFORMANCE_NAME>([^<]*)',
                                      ps3, re.S)}
-    ids = BUILD.parent / "song_ids.json"
+    ids = local_config.data_file("song_ids")
     us_keys = {key(k) for k in (json.loads(ids.read_text("utf-8")) if ids.exists() else {})}
     discs, first = {}, {}
     for d in sorted(glob.glob(PS2_ROOT + "/*/")):

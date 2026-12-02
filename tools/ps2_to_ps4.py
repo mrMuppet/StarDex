@@ -217,7 +217,8 @@ def main():
     ap.add_argument("out_root", type=Path)
     ap.add_argument("--lang", default="EN")
     ap.add_argument("--no-adrs", action="store_true")
-    ap.add_argument("--loudness", type=float, default=-12.0)
+    ap.add_argument("--loudness", type=float, default=float(os.environ["SINGSTAR_LOUDNESS"]) if os.environ.get("SINGSTAR_LOUDNESS", "off") != "off" else -12.0)
+    ap.add_argument("--no-normalize", action="store_true", default=os.environ.get("SINGSTAR_LOUDNESS") == "off", help="keep the disc's audio level")
     a = ap.parse_args()
     # Song-Manager setting "Gesangstrennung": full (default) / nodemucs = ADRS only from the disc's own vocal track /
     # off = no ADRS at all
@@ -259,8 +260,12 @@ def main():
            "[0:a]pan=stereo|c0=c0|c1=c1[m];[0:a]pan=stereo|c0=c2|c1=c3[v];[0:a]pan=stereo|c0=c0+c2|c1=c1+c3[x]",
            "-map", "[m]", str(stems / "no_vocals.wav"), "-map", "[v]", str(stems / "vocals.wav"),
            "-map", "[x]", str(tmp / "mix.wav"))
-        afilter, measured = loudness_filter(tmp / "mix.wav", a.loudness)
-        print(f"  audio: {ch} ch, {measured:.1f} LUFS -> {a.loudness:g} LUFS ({a.loudness - measured:+.1f} dB)")
+        if a.no_normalize:
+            afilter = "anull"
+            print(f"  audio: {ch} ch, level unchanged")
+        else:
+            afilter, measured = loudness_filter(tmp / "mix.wav", a.loudness)
+            print(f"  audio: {ch} ch, {measured:.1f} LUFS -> {a.loudness:g} LUFS ({a.loudness - measured:+.1f} dB)")
 
         # ---- video: IPU -> M2V (IPUenc) -> H.264 16:9
         disc.iop_copy(sid, "movie.ipu", tmp / "movie.ipu")

@@ -29,7 +29,6 @@ import local_config  # noqa: E402  (tools/, on sys.path via library)
 import store
 
 CACHE = Path(__file__).parent / "cache"
-BACKUPS = store.DATA / "backups"
 PS4_ADDCONT = "/user/addcont/CUSA00033"
 PS4_PKG = "/data/pkg"
 PS4_ADDCONT_DB = "/system_data/priv/mms/addcont.db"
@@ -169,7 +168,7 @@ def retr(f: ftplib.FTP, path: str) -> bytes:
 
 def backup(kind: str, name: str, data: bytes) -> str | None:
     """Keep a dated copy when the content changed since the newest backup."""
-    d = BACKUPS / kind
+    d = store.backups() / kind
     d.mkdir(parents=True, exist_ok=True)
     stem, ext = os.path.splitext(name)
     old = sorted(d.glob(f"{stem}_*{ext}"))
@@ -520,6 +519,7 @@ class BuildJob(Job):
                     keep = out / "pkgs_old" / f"{old.stem}_{time.strftime('%Y%m%d-%H%M%S')}.pkg"
                     os.replace(old, keep)
                     moved.append((old, keep))
+            started = time.time() - 2
             self.current = f"{SOURCE_NAMES.get(src, src)}: {len(songs)} Songs"
             self.log.append(f"== {self.current}")
             p = subprocess.Popen(self._cmd(src, songs, out), cwd=library.ROOT / "tools", stdout=subprocess.PIPE,
@@ -542,6 +542,11 @@ class BuildJob(Job):
                 if not old.exists() and keep.exists():
                     os.replace(keep, old)
                     self.log.append(f"altes Paket wiederhergestellt: {old.name}")
+            import sources  # build.json per new package: source files at build time ("veraltet" later)
+            for s in songs:
+                pkg = out / "pkgs" / f"EP9000-CUSA00033_00-{s['label']}.pkg"
+                if s["id"] > 0 and pkg.exists() and pkg.stat().st_mtime >= started:
+                    sources.write_build(sources.pkg_meta(pkg), s, src, "ps4")
             if p.returncode and not self.errors:
                 self.errors.append(f"Konverter beendet mit Code {p.returncode} (siehe Protokoll)")
         store.log("build", f"{self.title}: {len(self.done)} ok, {len(self.errors)} Fehler",
