@@ -1261,7 +1261,7 @@ def clean_consoles(items: list, passwords: dict | None = None) -> list[dict]:
              "host": host, "port": port, "enabled": bool(x.get("enabled", True))}
         if t == "mister":  # FTP login (password -> secrets.json, never settings.json) and the library folder
             c["user"] = str(x.get("user") or "root").strip()
-            r = str(x.get("root") or mister.DEFAULT_ROOT).strip().rstrip("/")
+            r = mister.root({"root": str(x.get("root") or "")})
             if not r.startswith("/"):
                 raise ValueError(f"MiSTer-Songordner muss ein absoluter Pfad sein: {r}")
             c["root"] = r

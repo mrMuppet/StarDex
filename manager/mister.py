@@ -3,12 +3,12 @@
 Format: karaoke-mister/docs/mister_song_format.md (converter: tools/to_mister.py). The conversion runs on the PC
 into the folder "MiSTer-Fassungen" (settings, default build/mister/<song folder>/), which is transferred as it is.
 
-Console entry (settings): {id, type "mister", name, host, port 21, user "root", root "/media/fat/karaoke/songs"};
+Console entry (settings): {id, type "mister", name, host, port 21, user "root", root "/media/fat/games/StarCore"};
 the root password lives in data/secrets.json ("mister": {console id: password}), never in the repository.
 
 Transfer per song: upload changed files into <root>/../.stardex-tmp/<folder> (outside the library, same file system),
 move unchanged files over from the old folder, then rename into <root>/<folder>, so the library scan never sees half
-a song. The karaoke app reads the library only when it starts: afterwards /media/fat/Scripts/starcore.sh is run over
+a song. The StarCore app reads the library only when it starts: afterwards /media/fat/Scripts/starcore.sh is run over
 SSH (FTP cannot run commands) with the same root password, via Windows' ssh.exe and SSH_ASKPASS. A key cannot be
 installed: the MiSTer's root file system (/root/.ssh) is read-only.
 """
@@ -18,6 +18,7 @@ import ftplib
 import os
 import posixpath
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -31,10 +32,11 @@ import store
 import to_mister  # tools/, on sys.path via library
 
 DEFAULT_PORT = 21
-DEFAULT_ROOT = "/media/fat/karaoke/songs"
+DEFAULT_ROOT = "/media/fat/games/StarCore"
+OLD_ROOT = "/media/fat/karaoke/songs"  # until StarCore's release layout (2026-12-05); gone on the MiSTer
 DEFAULT_DIR = str(library.ROOT / "build" / "mister")
 STARCORE = "/media/fat/Scripts/starcore.sh"
-KARAOKE = "/media/fat/karaoke/karaoke"
+APP = "/media/fat/StarCore/starcore"
 KNOWN_HOSTS = store.DATA / "mister_known_hosts"
 NORMALIZE_LUFS = -14.0
 SOURCE_NAMES = {"ps3disc": "PS3-Disc", "ps3lib": "PS3-Bibliothek", "ps4pkg": "PS4-Paket (übernommen)",
@@ -61,7 +63,10 @@ def set_password(cid: str, pw: str):
 
 
 def root(c: dict) -> str:
-    return (c.get("root") or DEFAULT_ROOT).rstrip("/")
+    """Song folder on the MiSTer. Settings saved with the old default mean the new one: StarCore no longer looks there,
+    and an export would create the folder again."""
+    r = (c.get("root") or DEFAULT_ROOT).strip().rstrip("/")
+    return DEFAULT_ROOT if r == OLD_ROOT else r
 
 
 def tmp_base(c: dict) -> str:
@@ -238,7 +243,7 @@ def scan(cfg: dict, cid: str) -> dict:
     folders = sorted(n for n, x in items.items() if x.get("type") == "dir" and not n.startswith("."))
     free, ssh_ok = None, False
     if ssh_possible(c):
-        r = ssh(c, f"df -k {root(c)} | tail -1", timeout=15)
+        r = ssh(c, f"df -k {shlex.quote(root(c))} | tail -1", timeout=15)
         ssh_ok = r.returncode == 0
         m = re.search(r"\s(\d+)\s+\d+%", r.stdout)
         free = int(m.group(1)) * 1024 if m else None
@@ -478,10 +483,13 @@ class ExportJob(consoles.Job):
             self.errors.append(f"Neustart fehlgeschlagen: {out[-300:]}")
             return
         self.current = "Bibliothek auf dem MiSTer prüfen"
-        r = ssh(c, f"{KARAOKE} --scan {root(c)}", timeout=120)
+        r = ssh(c, f"{APP} --scan {shlex.quote(root(c))}", timeout=120)
         lines = [x for x in r.stdout.splitlines() if x.strip()]
+        if r.returncode or not lines:
+            self.errors.append(f"Prüfung mit starcore --scan nicht möglich: {(r.stderr.strip() or r.returncode)}")
+            return
         bad = [x for x in lines if x.startswith(("NOA", "ERR")) or "[video:" in x]
-        self.log.append("== karaoke --scan")
+        self.log.append("== starcore --scan")
         self.log.extend(lines[-60:] if len(lines) > 60 else lines)
         if bad:
             self.errors.append(f"MiSTer meldet {len(bad)} Songs mit Problemen: " + " | ".join(b.strip() for b in bad[:10]))

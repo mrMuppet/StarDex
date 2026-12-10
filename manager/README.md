@@ -64,11 +64,11 @@ Lokale Web-App zum Verwalten einer eigenen SingStar-Songsammlung für **PS4** (C
 
 ### MiSTer (StarCore-Karaoke)
 - Konsolentyp **MiSTer** in den Einstellungen: IP, FTP-Port 21, Benutzer `root`, root-Passwort (bleibt in
-  `data/secrets.json`) und Songordner (Standard `/media/fat/karaoke/songs`). Übertragen wird wie bei PS3/PS4 per FTP.
+  `data/secrets.json`) und Songordner (Standard `/media/fat/games/StarCore`). Übertragen wird wie bei PS3/PS4 per FTP.
 - **Alle Songs der Bibliothek**: UltraStar-Ordner direkt, SingStar-Songs (PS3-Bibliothek, PS3-Disc, PS2 über das
   PS4-Paket) werden zuerst ins UltraStar-Format umgewandelt (`tools/ss_to_us.py`, Ton und Bild aus `video.mp4`).
   PS2-Songs ohne PS4-Paket zeigen „erst Paket bauen“. „Auf MiSTer übertragen“ wandelt am PC um (`tools/to_mister.py`) und überträgt:
-  Video immer als `<stem>.mister.mpg` (MPEG-1, 640×360, ≤ 30 fps, höchstens 2,5 Mbit/s), Audio unverändert, wenn es
+  Video immer als `<stem>.mister.mpg` (MPEG-1, 640×360, ≤ 30 fps, höchstens 6,5 Mbit/s), Audio unverändert, wenn es
   MP3/Ogg Vorbis ist, sonst `<stem>.mister.ogg`. Die `.txt` bleibt Byte für Byte gleich, das Originalvideo wird nicht
   übertragen. Optional Lautheit angleichen (−14 LUFS).
 - Die umgewandelten Songs bleiben im Ordner „MiSTer-Fassungen“ (Standard `build/mister/`); unveränderte Songs werden
@@ -76,7 +76,7 @@ Lokale Web-App zum Verwalten einer eigenen SingStar-Songsammlung für **PS4** (C
 - Jeder Song geht erst in einen temporären Ordner und wird am Ende umbenannt; ein Fehler betrifft nur diesen Song
   (Fehlerliste im Auftrag, Status „Fehler“ in der Bibliothek, Filter „Export fehlgeschlagen“).
 - Die Karaoke-App liest Songs nur beim Start. Nach jeder Übertragung startet StarDex per SSH (gleiches
-  root-Passwort) `/media/fat/Scripts/starcore.sh` und prüft die Bibliothek mit `karaoke --scan`; abwählbar im
+  root-Passwort) `/media/fat/Scripts/starcore.sh` und prüft die Bibliothek mit `starcore --scan`; abwählbar im
   Bestätigungsdialog. „StarCore jetzt neu starten“ im Konsolen-Kasten geht auch einzeln.
 - „Vom MiSTer entfernen“ löscht die Song-Ordner auf dem MiSTer.
 

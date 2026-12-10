@@ -5,8 +5,9 @@ All conversion happens here on the PC; the MiSTer only decodes. The output folde
 
   <out>/<Artist - Title>/
     *.txt                  every song .txt of the source folder, byte for byte (never changed)
-    <audio>                #AUDIO/#MP3 as is if it is MP3 / Ogg Vorbis (detected by content)
-    <stem>.mister.ogg      otherwise (AAC/M4A, Opus, FLAC, WAV …), or always with loudness normalisation
+    <audio>                #AUDIO/#MP3 as is if it is MP3 / plain Ogg Vorbis (detected by content)
+    <stem>.mister.ogg      otherwise (AAC/M4A, Opus, FLAC, WAV, Ogg with cover art …), or always with loudness
+                           normalisation
     <stem>.mister.mpg      #VIDEO converted: MPEG-1 system stream, 640x360, <= 30 fps, bitrate capped
     stardex_mister.json    what was converted with which options (stays on the PC, not transferred)
 
@@ -29,9 +30,15 @@ from pathlib import Path, PurePosixPath
 
 FORMAT_VERSION = 1
 VIDEO_W, VIDEO_H = 640, 360
-# bitrate capped: the ARM's decode cost follows the bitrate (13 Mbit/s = 132 % of a core, capped <= 36 %)
-VIDEO_ARGS = ["-c:v", "mpeg1video", "-qmin", "4", "-b:v", "1800k", "-maxrate", "2500k", "-bufsize", "1835k",
+# Bitrate capped: the ARM's decode cost follows the bitrate (at the cap 32 % of a core, spec of 2026-12-05). The
+# search options (rate distortion, trellis, lanczos) only cost time on the PC.
+VIDEO_ARGS = ["-sws_flags", "lanczos", "-c:v", "mpeg1video",
+              "-mbd", "rd", "-trellis", "2", "-cmp", "2", "-subcmp", "2", "-dia_size", "2",
+              "-qmin", "2", "-b:v", "4500k", "-maxrate", "6500k", "-bufsize", "4000k",
               "-bf", "2", "-g", "15", "-an", "-sn", "-dn", "-f", "mpeg"]
+# Kept in the sidecar: a video made with other settings is converted again at the next export. Files with the first
+# settings (2.5 Mbit/s peak, no "video" entry) stay valid on the MiSTer, so they are not reported as outdated.
+VIDEO_OPTS = {"video": "q2 4500k/6500k rd lanczos"}
 KEEP_RATES = {"24000/1001", "24/1", "25/1", "30000/1001", "30/1"}
 HALVE_RATES = {"50/1": "25/1", "60000/1001": "30000/1001", "60/1": "30/1"}
 DEFAULT_RATE = "30/1"
@@ -126,6 +133,17 @@ def _probe(src: Path, *args: str) -> str:
 def audio_codec(src: Path) -> str:
     out = _probe(src, "-select_streams", "a:0", "-show_entries", "stream=codec_name").split()
     return out[0] if out else ""
+
+
+def ogg_problem(src: Path) -> str:
+    """Empty if an .ogg is plain Ogg Vorbis with one stream (all the MiSTer decodes), else the reason: embedded cover
+    art (ffprobe shows a picture stream) or Opus make its Ogg decoder fail."""
+    codecs = _probe(src, "-show_entries", "stream=codec_name").split()
+    if codecs == ["vorbis"]:
+        return ""
+    if "vorbis" not in codecs:
+        return f"Ogg mit {', '.join(codecs)} statt Vorbis" if codecs else "Ogg-Datei nicht lesbar"
+    return "Ogg mit Zusatzspur, z. B. Cover (" + ", ".join(codecs) + ")"
 
 
 def duration(src: Path) -> float:
@@ -247,15 +265,18 @@ def playable_video(folder: Path, ref: str) -> Path | None:
 
 
 def check_folder(folder: Path) -> list[str]:
-    """Problems of an exported folder, like `karaoke --scan` (empty list = playable)."""
+    """Problems of an exported folder, like `starcore --scan` (empty list = playable)."""
     probs = []
     txts = song_txts(folder)
     if not txts:
         return ["keine UltraStar-.txt mit #BPM"]
     for t, h in txts:
         ref = h.get("AUDIO") or h.get("MP3", "")
-        if not playable_audio(folder, ref):
+        a = playable_audio(folder, ref)
+        if not a:
             probs.append(f"{t.name}: kein spielbares Audio für „{ref}“")
+        elif a.suffix.lower() == ".ogg" and (pr := ogg_problem(a)):
+            probs.append(f"{a.name}: {pr}")
         v = playable_video(folder, h.get("VIDEO", ""))
         if v:
             pr = check_video(v)
@@ -332,24 +353,26 @@ def convert(src: Path, out: Path, lufs: float | None = None, force: bool = False
             raise SongError(f"Audiodatei „{aref}“ nicht gefunden" if aref else "kein #AUDIO/#MP3 in der .txt")
         ext = Path(aref).suffix.lower()
         codec = audio_codec(a)
-        if lufs is None and ext in AUDIO_OK and codec == AUDIO_OK[ext]:
+        ogg = ogg_problem(a) if ext == ".ogg" else ""
+        if lufs is None and ext in AUDIO_OK and codec == AUDIO_OK[ext] and not ogg:
             want(aref.replace("\\", "/"))
             if _copy(a, out / aref):
                 notes.append(f"Audio {Path(aref).name} kopiert")
         else:
             rel = mister_name(aref, ".ogg")
             want(rel)
-            why = "normalisiert" if lufs is not None else f"{codec or ext.lstrip('.') or '?'} → Ogg Vorbis"
+            why = ("normalisiert" if lufs is not None else f"{ogg} → reines Ogg Vorbis" if ogg
+                   else f"{codec or ext.lstrip('.') or '?'} → Ogg Vorbis")
             jobs.append(("audio", a, rel, {"lufs": lufs}, why))
         vref = h.get("VIDEO", "")
         if vref:
             v = resolve(media or src, vref)
             if not v:
-                warnings.append(f"Video „{vref}“ nicht gefunden – läuft mit schwarzem Hintergrund")
+                warnings.append(f"Video „{vref}“ nicht gefunden – StarCore zeigt stattdessen den Visualizer")
             else:
                 rel = mister_name(vref, ".mpg")
                 want(rel)
-                jobs.append(("video", v, rel, {}, "MPEG-1 640×360"))
+                jobs.append(("video", v, rel, VIDEO_OPTS, "MPEG-1 640×360"))
     seen = set()
     for kind, s, rel, opts, why in jobs:
         if rel in seen:

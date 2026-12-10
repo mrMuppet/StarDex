@@ -156,20 +156,24 @@ dekodiert nur.
   wenn das Audio nicht MP3/Ogg Vorbis ist, `<stem>.mister.ogg`. Der MiSTer sucht Audio in der Reihenfolge
   `.mister.ogg` → `.mister.mp3` → Originaldatei, Video `.mister.mpg` → Original-`.mpg`.
 - Video: `-f mpeg` (MPEG-1 System Stream, nicht `vob`), `mpeg1video`, 640×360 eingepasst mit schwarzen Rändern,
-  `yuv420p`, `-qmin 4 -b:v 1800k -maxrate 2500k -bufsize 1835k -g 15 -bf 2`, keine Tonspur. Bildrate: 23,976/24/25/
+  `yuv420p`, `-qmin 2 -b:v 4500k -maxrate 6500k -bufsize 4000k -g 15 -bf 2` und
+  `-mbd rd -trellis 2 -cmp 2 -subcmp 2 -dia_size 2 -sws_flags lanczos` (seit 07.12.; ältere Fassungen mit
+  2,5 Mbit/s bleiben gültig und werden beim nächsten Export neu umgewandelt), keine Tonspur. Bildrate: 23,976/24/25/
   29,97/30 bleiben, 50/59,94/60 werden halbiert, alles andere 30. Ohne Bitrate-Obergrenze erreichen unruhige Clips
   10+ Mbit/s, das schafft der ARM nicht.
 - Geprüft wird wie auf dem MiSTer: Pack-Header `00 00 01 BA` mit MPEG-1-Kennung, Sequence Header 640×360 mit
   Frame-Rate-Code 1–5, keine MPEG-2-Sequence-Extension. ffprobe zeigt bei diesen Dateien oft die doppelte Bildrate an;
   maßgeblich ist der Frame-Rate-Code.
+- Ogg nur als reines Ogg Vorbis mit einer Spur: Dateien mit eingebettetem Cover oder Opus kann der MiSTer nicht
+  dekodieren, sie werden zu `<stem>.mister.ogg`. Ohne Video zeigt StarCore einen Visualizer.
 - Audio und Zeitachse werden nie verändert (`#GAP`, `#VIDEOGAP` beziehen sich auf die Originaldatei). Pro Ordner
   geht nur die `.txt` auf den MiSTer, die StarDex auch sonst verwendet (erste nach Namen); Varianten wie
   `*_BPMfix.txt` würden den Song sonst doppelt anzeigen.
 - Übertragung per FTP (ProFTPD, Anmeldung als root; anonym sieht man nur einen leeren Bereich). Upload nach
-  `/media/fat/karaoke/.stardex-tmp/<Ordner>`, unveränderte Dateien (gleiche Größe und Zeit, per `MFMT` gesetzt) werden
-  aus dem alten Ordner herübergeschoben, dann `RNFR`/`RNTO` nach `songs/`. Ordnernamen werden für exFAT bereinigt;
+  `/media/fat/games/.stardex-tmp/<Ordner>`, unveränderte Dateien (gleiche Größe und Zeit, per `MFMT` gesetzt) werden
+  aus dem alten Ordner herübergeschoben, dann `RNFR`/`RNTO` in den Songordner. Ordnernamen werden für exFAT bereinigt;
   ungültige Dateinamen in der `.txt` sind ein Fehler, weil die `.txt` nicht geändert werden darf.
-- FTP kann keine Befehle ausführen. Für den Neustart (`starcore.sh`, ~2–12 s), `karaoke --scan` und `df` nutzt
+- FTP kann keine Befehle ausführen. Für den Neustart (`starcore.sh`, ~2–12 s), `starcore --scan` und `df` nutzt
   StarDex das `ssh.exe` von Windows mit demselben root-Passwort (über `SSH_ASKPASS`, das Passwort steht in keiner
   Datei und auf keiner Kommandozeile). Ein Schlüssel lässt sich nicht hinterlegen: das Root-Dateisystem des MiSTer
   (`/root/.ssh`) ist schreibgeschützt. Eine Übertragung startet nie automatisch, weil der Neustart einen laufenden

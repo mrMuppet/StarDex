@@ -32,7 +32,17 @@ def _write(p: Path, data) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(p.name + ".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), "utf-8")
-    tmp.replace(p)
+    # Windows refuses the rename while someone else has the target open (a parallel load(), virus scanner,
+    # SMB share as library folder) – that only lasts moments, so try again for a few seconds.
+    for attempt in range(40):
+        try:
+            tmp.replace(p)
+            return
+        except PermissionError:
+            if attempt == 39:
+                tmp.unlink(missing_ok=True)
+                raise
+            time.sleep(0.05 + attempt * 0.01)
 
 
 def load(name: str, default):
