@@ -27,6 +27,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
 sys.path.insert(0, str(Path(__file__).parent))
+import loudness  # noqa: E402
 import songid  # noqa: E402
 from ps3_to_ps4 import add_duet_parts, convert_song, probe, write_pack_files  # noqa: E402
 
@@ -329,17 +330,11 @@ def ffprobe_json(path: Path) -> dict:
                                       str(path)], capture_output=True, check=True).stdout.decode("utf-8", "replace"))
 
 
-def loudness_filter(audio: Path, target: float, peak: float = -1.5) -> tuple[str, float]:
-    """Two-pass EBU R128 normalisation: measure, then a linear gain (loudnorm falls back to gentle limiting only
-    if the gain would push true peaks above `peak`). Returns (filter, measured integrated loudness)."""
-    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(audio), "-vn",
-                        "-af", f"loudnorm=I={target}:TP={peak}:LRA=20:print_format=json", "-f", "null", "-"],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
-    m = json.loads(r.stderr[r.stderr.rindex("{"):r.stderr.rindex("}") + 1])
-    f = (f"loudnorm=I={target}:TP={peak}:LRA=20:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
-         f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}:"
-         "linear=true,aresample=48000")
-    return f, float(m["input_i"])
+def loudness_filter(audio: Path, target: float, peak: float = -1.5) -> tuple[str, float, float]:
+    """One fixed gain towards `target` LUFS, peaks caught by a short limiter (loudness.py: no loudnorm, whose
+    fallback to dynamic mode made quiet songs pump). Returns (filter, measured LUFS, reached LUFS)."""
+    f, measured, reached = loudness.filter_for(audio, target, peak)
+    return f + ",aresample=48000", measured, reached
 
 
 def ff(*args):
@@ -458,9 +453,9 @@ def main():
                and vinfo.get("profile") in ("Main", "High", "Constrained Baseline"))
     aopts = ["-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2"]
     if not a.no_normalize:
-        afilter, measured = loudness_filter(audio, a.loudness)
+        afilter, measured, reached = loudness_filter(audio, a.loudness)
         aopts = ["-af", afilter, *aopts]
-        print(f"  audio: {measured:.1f} LUFS -> {a.loudness:g} LUFS ({a.loudness - measured:+.1f} dB)")
+        print(f"  audio: {loudness.report(measured, reached, a.loudness)}")
     if video is None:  # no video: cover as still image
         ff("-loop", "1", "-framerate", "25", "-i", str(cover), "-i", str(audio), "-map", "0:v", "-map", "1:a",
            "-vf", "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2",

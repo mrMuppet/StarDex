@@ -166,7 +166,9 @@ def video_cmd(src: Path, dst: Path) -> list[str]:
 
 
 def audio_cmd(src: Path, dst: Path, lufs: float | None) -> list[str]:
-    af = ["-af", f"loudnorm=I={lufs:g}:TP=-1.5:LRA=11"] if lufs is not None else []
+    """lufs: fixed gain towards this level (loudness.py; measures the source first), None = level unchanged."""
+    import loudness
+    af = ["-af", loudness.filter_for(src, lufs)[0]] if lufs is not None else []
     return ["-i", str(src), "-map", "0:a:0", "-vn", *af, "-ar", "48000", "-ac", "2", "-c:a", "libvorbis",
             "-q:a", "6", "-f", "ogg", str(dst)]
 

@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import songid  # noqa: E402
 from ps2pak import Pak  # noqa: E402
 from ps3_to_ps4 import add_duet_parts, convert_song, polish_melody, probe, write_pack_files  # noqa: E402
+import loudness  # noqa: E402
 from us_to_ps4 import add_adrs, key_text, loudness_filter  # noqa: E402
 
 TOOLS = Path(__file__).parent
@@ -264,8 +265,8 @@ def main():
             afilter = "anull"
             print(f"  audio: {ch} ch, level unchanged")
         else:
-            afilter, measured = loudness_filter(tmp / "mix.wav", a.loudness)
-            print(f"  audio: {ch} ch, {measured:.1f} LUFS -> {a.loudness:g} LUFS ({a.loudness - measured:+.1f} dB)")
+            afilter, measured, reached = loudness_filter(tmp / "mix.wav", a.loudness)
+            print(f"  audio: {ch} ch, {loudness.report(measured, reached, a.loudness)}")
 
         # ---- video: IPU -> M2V (IPUenc) -> H.264 16:9
         disc.iop_copy(sid, "movie.ipu", tmp / "movie.ipu")

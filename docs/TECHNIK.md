@@ -101,6 +101,10 @@ Nebenwirkung: SingStar zeigt gar keine System-Fehlerdialoge mehr.
 - Dazu Einträge in `songs_4_0.xml`, `acts_4_0.xml`, `covers.xml` + `textures/page_<id>.jpg` (256×256) und **jeder
   Song im Carousel** von `songlists_4.xml`.
 - Lautheit: offizielle PS3-Songs −4,7 … −22,6 LUFS (Median ≈ −9,5) → StarDex nimmt −10 LUFS (PS4: −12).
+  Angleichung mit **einer festen Verstärkung** pro Song (`tools/loudness.py`), Spitzen fängt ein kurzer Limiter
+  (höchstens 3 dB). Leise Songs mit hohen Spitzen bleiben deshalb unter dem Ziel. ffmpegs `loudnorm` wird nicht
+  mehr benutzt: Es schaltet trotz `linear=true` still in den dynamischen Modus, sobald die Spitzen keinen Platz
+  lassen, und regelt dann alle paar Sekunden nach (hörbares Pumpen, bei „The Hanging Tree“ bis 25 dB).
 - webMAN-FTP ist schnell überlastet („421 Could not create socket“). StarDex wiederholt mit neuer Verbindung, liest
   und schreibt die PS3 nur auf Knopfdruck und ändert die Listen einmal pro Auftrag (Sicherung → Zusammenführen →
   XML-Prüfung → Upload → Zurücklesen).

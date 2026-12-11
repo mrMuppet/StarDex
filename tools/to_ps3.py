@@ -22,6 +22,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+from loudness import peak_limiter  # noqa: E402
 import songid  # noqa: E402
 
 TOOLS = Path(__file__).parent
@@ -100,7 +101,8 @@ def pack_to_ps3(pack: Path, ps4: int, out: Path, source: str, ps4_media: bool = 
     song = re.search(r"<SONG .*?</SONG>", (pack / "songs_1_0.xml").read_text("utf-8"), re.S).group(0)
     pstart = float((re.search(r'PREVIEWSTART="([\d.]+)"', song) or re.search(r'CHORUS TIME="([\d.]+)"', song)).group(1))
     v = probe(sd / "video.mp4")
-    audio = (["-af", f"volume={gain:.2f}dB", "-c:a", "aac", "-b:a", "192k", "-ar", "48000"] if gain
+    af = f"volume={gain:.2f}dB" + (f",{peak_limiter()}" if gain > 0 else "")  # louder: keep peaks from clipping
+    audio = (["-af", af, "-c:a", "aac", "-b:a", "192k", "-ar", "48000"] if gain
              else ["-c:a", "copy"])
     if ps4_media:
         shutil.copy2(sd / "video.mp4", out / "video.mp4")

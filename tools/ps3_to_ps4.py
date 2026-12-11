@@ -294,13 +294,14 @@ def main() -> None:
 
         out = dst / new_id
         out.mkdir()
+        import loudness
         from us_to_ps4 import detect_crop, loudness_filter  # local: us_to_ps4 imports this module
         vopts, vinfo = video_fix(src / "video.mp4", a.crf)
         aopts = ["-c:a", "copy"]
         if not a.no_normalize:
-            afilter, measured = loudness_filter(src / "video.mp4", a.loudness)
+            afilter, measured, reached = loudness_filter(src / "video.mp4", a.loudness)
             aopts = ["-af", afilter, "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2"]
-            print(f"  audio: {measured:.1f} LUFS -> {a.loudness:g} LUFS ({a.loudness - measured:+.1f} dB)")
+            print(f"  audio: {loudness.report(measured, reached, a.loudness)}")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src / "video.mp4"), "-map", "0:v:0", "-map", "0:a:0",
                         *vopts, *aopts, "-movflags", "+faststart", str(out / "video.mp4")], check=True)
         print(f"  video: {vinfo}")
