@@ -98,7 +98,7 @@ def folder_name(s: dict) -> str | None:
     if src["kind"] == "ultrastar":
         return to_mister.safe_name(Path(src["folder"]).name)
     # SingStar songs: "Artist - Title", with the song id if the library has another song of that name
-    return to_mister.safe_name(f"{s['artist']} - {s['title']}" + (f" ({s['id']})" if s.get("dupes") else ""))
+    return to_mister.safe_name(f"{s['artist']} - {s['title']}" + (f" ({s['id']})" if s.get("namesakes") else ""))
 
 
 def melody_file(d: Path) -> Path | None:

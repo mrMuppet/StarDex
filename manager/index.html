@@ -161,7 +161,7 @@ th .colall{vertical-align:-2px;margin-right:5px}
   </table></div>
 </section>
 <section id="t-issues" hidden>
-  <div class="filters"><select id="ilvl"><option value="">Alle Stufen</option><option value="error">Fehler</option><option value="warn">Warnungen</option><option value="info">Hinweise</option></select><span class="mute">Klick auf einen Song öffnet Details, Vorschau und Bearbeiten.</span></div>
+  <div class="filters"><select id="ilvl"><option value="todo">Fehler und Warnungen</option><option value="">Alle Stufen</option><option value="error">Fehler</option><option value="warn">Warnungen</option><option value="info">Hinweise</option></select><span class="mute">Klick auf einen Song öffnet Details, Vorschau und Bearbeiten.</span></div>
   <div id="issuelist"></div>
 </section>
 <section id="t-dupes" hidden>
@@ -399,7 +399,7 @@ async function load(){
   const eds=[...new Set(data.songs.flatMap(s=>s.editions))].sort((a,b)=>a.localeCompare(b,LOC()));
   const cur=$('#fed').value;$('#fed').innerHTML='<option value="">Alle Editionen</option>'+eds.map(e=>`<option ${e===cur?'selected':''}>${esc(e)}</option>`).join('');
   const ni=data.songs.filter(s=>s.issues.some(i=>i.level!=='info')).length;
-  const nd=new Set(data.songs.filter(s=>s.dupe_state==='undecided').map(s=>norm(s.artist)+norm(s.title))).size;
+  const nd=new Set(data.songs.filter(s=>s.dupe_state==='undecided'&&!s.new).map(s=>s.dupe_key)).size;
   $('[data-tab=issues]').textContent=`Baustellen (${ni})`;$('[data-tab=dupes]').textContent=`Dubletten (${nd})`;
   render();
 }
@@ -504,12 +504,27 @@ $('#cards').onclick=e=>{const c=e.target.closest('.card');if(!c)return;card=card
 
 /* ---------- Baustellen ---------- */
 const CODES={usdbupdate:'Neue Version bei USDB',usdbrating:'Schlechte USDB-Bewertung',usdbcomments:'USDB-Kommentare melden Probleme',usdbgap:'USDB-Kommentar mit GAP-Vorschlag',nopkg:'Kein PS4-Paket',build:'Bau fehlgeschlagen',new:'Neu, noch nicht umgewandelt',usmissing:'UltraStar-Ordner fehlt',nocover:'Ohne Cover',timing:'Timing prüfen',dupe:'Mögliche Dublette',lowres:'Niedrige Auflösung',quiet:'Leise Quelle (stark angehoben)',noedition:'Edition unbekannt'};
+/* what to do, one sentence per group */
+const TODO={nopkg:'Paket bauen, wenn der Song auf die PS4 soll. Sonst kannst du den Eintrag ignorieren.',
+  build:'Song öffnen, Fehlertext lesen und das Paket neu bauen.',
+  new:'PS4-Paket bauen. Erst dann bekommt der Song eine feste ID.',
+  usmissing:'Ordner zurücklegen, sonst lässt sich der Song nicht mehr aus UltraStar neu bauen.',
+  nocover:'Ein Bild (.jpg oder .png) in den UltraStar-Ordner legen und das Paket neu bauen.',
+  timing:'In der Vorschau prüfen, ob der Text zur Musik passt, und sonst den GAP anpassen.',
+  dupe:'Im Reiter „Dubletten“ entscheiden. Neue Songs erscheinen dort erst, wenn ihr PS4-Paket gebaut ist.',
+  usdbupdate:'Song öffnen und „Neu von USDB laden“ wählen, wenn du die neue Fassung willst.',
+  usdbrating:'Kurz anspielen. Ist die Fassung schlecht, bei USDB eine andere suchen.',
+  usdbcomments:'Nur ansehen, wenn dir beim Singen etwas auffällt.',
+  usdbgap:'Nur prüfen, wenn der Text nicht zur Musik passt.',
+  lowres:'Nichts zu tun, außer du findest ein besseres Video.',
+  quiet:'Kurz reinhören, ob es rauscht. Sonst nichts zu tun.',
+  noedition:'Nichts zu tun, es fehlt nur die Angabe.'};
 function renderIssues(){
   const lv=$('#ilvl').value,groups={};
-  for(const s of data.songs)for(const i of s.issues)if(!lv||i.level===lv)(groups[i.code]??={level:i.level,items:[]}).items.push([s,i]);
+  for(const s of data.songs)for(const i of s.issues)if(!lv||i.level===lv||lv==='todo'&&i.level!=='info')(groups[i.code]??={level:i.level,items:[]}).items.push([s,i]);
   const order={error:0,warn:1,info:2};
   $('#issuelist').innerHTML=Object.entries(groups).sort((a,b)=>order[a[1].level]-order[b[1].level]||b[1].items.length-a[1].items.length).map(([c,g])=>
-    `<details class="grp" ${g.level!=='info'?'open':''}><summary style="padding:8px 12px;cursor:pointer"><b class="lvl-${g.level}">${esc(CODES[c]||c)}</b> <span class="mute">(${g.items.length})</span></summary>
+    `<details class="grp" ${g.level!=='info'?'open':''}><summary style="padding:8px 12px;cursor:pointer"><b class="lvl-${g.level}">${esc(CODES[c]||c)}</b> <span class="mute">(${g.items.length})</span>${TODO[c]?`<div class="mute">${esc(TODO[c])}</div>`:''}</summary>
     <table><tbody>${g.items.map(([s,i])=>`<tr data-id="${s.id}"><td>${covI(s)}</td><td class="t">${esc(s.artist)} – ${esc(s.title)}</td><td class="ed">${esc(s.editions.join(' · '))}</td><td class="t lvl-${i.level}">${esc(i.text)}</td></tr>`).join('')}</tbody></table></details>`).join('')||'<p class="mute">Keine Baustellen 🎉</p>';
 }
 $('#ilvl').oninput=render;
@@ -518,7 +533,7 @@ $('#issuelist').onclick=e=>{const tr=e.target.closest('tr[data-id]');if(tr)detai
 /* ---------- Dubletten ---------- */
 function renderDupes(){
   const groups={};
-  for(const s of data.songs)if(s.dupes.length&&!s.new)(groups[norm(s.artist)+'|'+norm(s.title)]??=[]).push(s);
+  for(const s of data.songs)if(s.dupes.length&&!s.new)(groups[s.dupe_key]??=[]).push(s);
   const open=$('#donlyopen').checked;
   $('#dupelist').innerHTML=Object.values(groups).filter(g=>!open||g.some(s=>s.dupe_state==='undecided')).map(g=>{
     const st=g[0].dupe_state;

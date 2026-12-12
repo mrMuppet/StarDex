@@ -98,6 +98,11 @@ def decisions() -> dict:
     return store.load("decisions", {"dupes": {}})
 
 
+def open_issues(s: dict, dec: dict) -> list[dict]:
+    """Problem list without the duplicate hint once the group is decided (dec = decisions()["dupes"])."""
+    return [i for i in s["issues"] if i["code"] != "dupe" or dec.get(s["dupe_key"]) is None]
+
+
 def ps3_of(ps4: int) -> int:
     """Inverse of songid.ps4_id: own songs 45xxx (PS4) -> 60xxx (PS3), official ids stay."""
     return 60000 + (ps4 - library.songid.CUSTOM_BASE) if ps4 >= library.songid.CUSTOM_BASE else ps4
@@ -132,14 +137,16 @@ def merged() -> list[dict]:
     out, seen_ps3 = [], set()
     user = userdata.per_song(console_ids())
     for s in songs().values():
-        row = {k: s[k] for k in ("id", "ps3_id", "label", "artist", "title", "meta", "dupes", "editions", "issues")}
+        row = {k: s[k] for k in ("id", "ps3_id", "label", "artist", "title", "meta", "dupes", "dupe_key",
+                                 "editions")}
+        row["issues"] = open_issues(s, dec)
         row["sources"] = sorted(s["sources"])
         row["duet"] = s.get("duet")
         row["cover"] = covers.available(s)
         row["new"] = s["id"] < 0
         p = s["pkg"]
         row["pkg"] = {"source": p["source"], "mb": p["mb"], "name": Path(p["file"]).name} if p else None
-        keep = dec.get(s["key"])
+        keep = dec.get(s["dupe_key"])
         row["dupe_state"] = None if not s["dupes"] else ("undecided" if keep is None else
                                                          "both" if keep == "both" else
                                                          "keep" if keep == s["id"] else "remove")
@@ -360,6 +367,7 @@ def api_scan(console):
 def api_song(sid):
     s = song_or_404(sid)
     d = {k: v for k, v in s.items() if k != "key"}
+    d["issues"] = open_issues(s, decisions()["dupes"])
     us = s["sources"].get("ultrastar", {})
     d["can_edit"] = bool(us.get("txt"))
     d["media"] = [k for k in ("us", "usvideo", "ps3disc", "ps3", "ps3ver") if media_path(s, k)]
@@ -1212,9 +1220,9 @@ def api_decision():
     s = song_or_404(int(b["id"]))
     d = decisions()
     if b.get("keep") is None:
-        d["dupes"].pop(s["key"], None)
+        d["dupes"].pop(s["dupe_key"], None)
     else:
-        d["dupes"][s["key"]] = b["keep"]
+        d["dupes"][s["dupe_key"]] = b["keep"]
     store.save("decisions", d)
     return jsonify(ok=True)
 

@@ -47,8 +47,9 @@ Lokale Web-App zum Verwalten einer eigenen SingStar-Songsammlung für **PS4** (C
 - UltraStar-Songs bearbeiten: Interpret, Titel, Jahr, Genre, Sprache, GAP. Die alte `.txt` wird gesichert, die Song-ID bleibt.
 
 ### Baustellen und Dubletten
+- Zeigt zuerst nur Fehler und Warnungen (so viele Songs, wie der Reiter zählt), Hinweise über die Auswahl; je Gruppe steht dabei, was zu tun ist.
 - Automatische Problemliste: kein Paket, Bau fehlgeschlagen, neuer Song, Ordner fehlt, kein Cover, Timing-Fehler (≥ 50 ms), Auflösung unter 400 px, Ton stark angehoben, Edition unbekannt, fehlerhafte Silbentrennung (Toolbox), USDB-Kommentare melden Probleme, GAP-Vorschlag, schlechte USDB-Bewertung, neue Version bei USDB.
-- Dubletten (gleicher Interpret und Titel unter verschiedenen IDs) mit Entscheidung je Gruppe: „behalten“ oder „beide“.
+- Dubletten (gleicher Interpret und Titel unter verschiedenen IDs) mit Entscheidung je Gruppe: „behalten“ oder „beide“. Andere Aufnahmen (Unplugged, Live, Reprise, Acoustic, Remix als Klammerzusatz) gelten nicht als Dublette. Entschiedene Gruppen verschwinden aus den Baustellen.
 
 ### Pakete bauen
 - „PS4-Pakete bauen“ für fehlende oder „neu bauen“ für ausgewählte Songs. Je Quelle läuft ein Konverter (UltraStar / PS3 / PS2), zwei parallel.

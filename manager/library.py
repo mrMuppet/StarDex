@@ -104,6 +104,27 @@ def norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", t)
 
 
+VERSION_WORDS = re.compile(r"\b(unplugged|live|reprise|acoustic|akustik|\w*mix)\b")
+PLAIN_MIX = re.compile(r"\b(original|radio|single|album)\s+mix\b")
+
+
+def version_tag(title: str) -> str:
+    """Recording that is no duplicate of the plain song: "(MTV Unplugged)" -> "unplugged", "(Live Session)" -> "live",
+    "(Orange Mix)" -> "orangemix" (remixes by name), "(Album Version)" -> "". Only brackets and " - Live" endings
+    count, so "Live Is Life" stays a plain title."""
+    tags = set()
+    for part in re.findall(r"[\(\[](.*?)[\)\]]", title.lower()) + re.split(r"\s[-–]\s", title.lower())[1:]:
+        for w in VERSION_WORDS.findall(PLAIN_MIX.sub("", part)):
+            tags.add(re.sub(r"[^a-z0-9]+", "", part) if w.endswith("mix") else "acoustic" if w == "akustik" else w)
+    return "+".join(sorted(tags))
+
+
+def dupe_key(s: dict) -> str:
+    """Songs with the same key are duplicates; the decision is stored under it. Plain songs: same as s["key"]."""
+    tag = version_tag(s["title"])
+    return s["key"] + (f"|{tag}" if tag else "")
+
+
 def ps3_id_for(ps4: int) -> int:
     """Inverse of songid.ps4_id for own songs (45xxx on the PS4 <-> 60xxx on the PS3, as tools/to_ps3.py)."""
     return ps4 - songid.CUSTOM_BASE + 60000 if ps4 >= songid.CUSTOM_BASE else ps4
@@ -320,14 +341,19 @@ def build(cfg: dict) -> dict[int, dict]:
     import sources  # one rule for the master source of every target (manager/sources.py)
     chosen = sources.choices()
     by_key: dict[str, list[int]] = {}
+    names: dict[str, set[int]] = {}
     for s in songs.values():
         s["master"], s["master_chosen"] = sources.master(s, chosen)
         s["pkg"] = sources.pick_pkg(s)
         s["key"] = norm(s["artist"]) + "|" + norm(s["title"])
+        s["dupe_key"] = dupe_key(s)
         if s["id"] > 0:  # new (unconverted) UltraStar folders have no stable id yet
-            by_key.setdefault(s["key"], []).append(s["id"])
+            by_key.setdefault(s["dupe_key"], []).append(s["id"])
+            names.setdefault(s["key"], set()).add(s["id"])
     for s in songs.values():
-        s["dupes"] = [i for i in by_key.get(s["key"], []) if i != s["id"]]
+        s["dupes"] = [i for i in by_key.get(s["dupe_key"], []) if i != s["id"]]
+        # also other versions: folder names on the MiSTer carry the id then (mister.folder_name, keep stable)
+        s["namesakes"] = bool(names.get(s["key"], set()) - {s["id"]})
     ed = editions.load()
     for s in songs.values():
         s["editions"] = list(ed.get(s["id"], []))
