@@ -8,13 +8,16 @@ All conversion happens here on the PC; the MiSTer only decodes. The output folde
     <audio>                #AUDIO/#MP3 as is if it is MP3 / plain Ogg Vorbis (detected by content)
     <stem>.mister.ogg      otherwise (AAC/M4A, Opus, FLAC, WAV, Ogg with cover art …), or always with loudness
                            normalisation
-    <stem>.mister.mpg      #VIDEO converted: MPEG-1 system stream, 640x360, <= 30 fps, bitrate capped
+    <stem>.mister.mpg      #VIDEO converted: MPEG-1 system stream, 640x360, <= 30 fps, bitrate capped by the target's
+                           profile (video_profiles.py); profiles other than the standard keep their video in their own
+                           folder (variant), text and sound are shared
     stardex_mister.json    what was converted with which options (stays on the PC, not transferred)
 
 The original video is never copied. Outputs newer than their source are kept ("aktuell"). ffmpeg writes into a
 temporary file that is renamed only on success.
 
   python tools/to_mister.py convert SRC [SRC ...] --out DIR [--normalize -14] [--force]
+                                 [--profile KEY] [--maxrate KBIT]
   python tools/to_mister.py check DIR [DIR ...]
 """
 from __future__ import annotations
@@ -28,17 +31,16 @@ import subprocess
 import sys
 from pathlib import Path, PurePosixPath
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import video_profiles  # noqa: E402
+
 FORMAT_VERSION = 1
 VIDEO_W, VIDEO_H = 640, 360
-# Bitrate capped: the ARM's decode cost follows the bitrate (at the cap 32 % of a core, spec of 2026-12-05). The
-# search options (rate distortion, trellis, lanczos) only cost time on the PC.
-VIDEO_ARGS = ["-sws_flags", "lanczos", "-c:v", "mpeg1video",
-              "-mbd", "rd", "-trellis", "2", "-cmp", "2", "-subcmp", "2", "-dia_size", "2",
-              "-qmin", "2", "-b:v", "4500k", "-maxrate", "6500k", "-bufsize", "4000k",
-              "-bf", "2", "-g", "15", "-an", "-sn", "-dn", "-f", "mpeg"]
-# Kept in the sidecar: a video made with other settings is converted again at the next export. Files with the first
-# settings (2.5 Mbit/s peak, no "video" entry) stay valid on the MiSTer, so they are not reported as outdated.
-VIDEO_OPTS = {"video": "q2 4500k/6500k rd lanczos"}
+# Bitrate capped (qmin, -b:v, -maxrate, -bufsize: video_profiles.py): the ARM's decode cost follows the bitrate (at the
+# standard cap 32 % of a core, spec of 2026-12-05). The search options only cost time on the PC.
+VIDEO_ENC = ["-sws_flags", "lanczos", "-c:v", "mpeg1video",
+             "-mbd", "rd", "-trellis", "2", "-cmp", "2", "-subcmp", "2", "-dia_size", "2"]
+VIDEO_TAIL = ["-bf", "2", "-g", "15", "-an", "-sn", "-dn", "-f", "mpeg"]
 KEEP_RATES = {"24000/1001", "24/1", "25/1", "30000/1001", "30/1"}
 HALVE_RATES = {"50/1": "25/1", "60000/1001": "30000/1001", "60/1": "30/1"}
 DEFAULT_RATE = "30/1"
@@ -159,10 +161,11 @@ def output_rate(src: Path) -> str:
     return HALVE_RATES.get(rate, DEFAULT_RATE)
 
 
-def video_cmd(src: Path, dst: Path) -> list[str]:
+def video_cmd(src: Path, dst: Path, profile: video_profiles.Profile | None = None) -> list[str]:
+    profile = profile or video_profiles.get()
     vf = (f"scale={VIDEO_W}:{VIDEO_H}:force_original_aspect_ratio=decrease,"
           f"pad={VIDEO_W}:{VIDEO_H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={output_rate(src)},format=yuv420p")
-    return ["-i", str(src), "-map", "0:v:0", "-vf", vf, *VIDEO_ARGS, str(dst)]
+    return ["-i", str(src), "-map", "0:v:0", "-vf", vf, *VIDEO_ENC, *profile.args(), *VIDEO_TAIL, str(dst)]
 
 
 def audio_cmd(src: Path, dst: Path, lufs: float | None) -> list[str]:
@@ -171,6 +174,41 @@ def audio_cmd(src: Path, dst: Path, lufs: float | None) -> list[str]:
     af = ["-af", loudness.filter_for(src, lufs)[0]] if lufs is not None else []
     return ["-i", str(src), "-map", "0:a:0", "-vn", *af, "-ar", "48000", "-ac", "2", "-c:a", "libvorbis",
             "-q:a", "6", "-f", "ogg", str(dst)]
+
+
+def peak_kbit(video: Path) -> int | None:
+    """Measured peak: most video data within any 1-second window (packet sizes), in kbit/s. None: not readable.
+    Can be above the profile's -maxrate for a moment, because the decoder buffer (-bufsize) comes on top."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                        "stream=avg_frame_rate:packet=dts_time,size", "-of", "json", str(video)],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+    try:
+        d = json.loads(r.stdout)
+        num, den = d["streams"][0]["avg_frame_rate"].split("/")  # r_frame_rate is the field rate for MPEG-1
+        step = int(den) / int(num)
+        packets = [(p.get("dts_time"), int(p["size"])) for p in d["packets"]]
+    except (ValueError, KeyError, IndexError, ZeroDivisionError):
+        return None
+    return window_peak(packets, step)
+
+
+def window_peak(packets: list[tuple], step: float) -> int | None:
+    """packets: (time in s or None, bytes) in decoding order; a missing time follows its predecessor by step."""
+    best = total = first = 0
+    times, last = [], None
+    for k, (ts, size) in enumerate(packets):
+        try:
+            ts = float(ts)
+        except (TypeError, ValueError):
+            ts = 0.0 if last is None else last + step
+        last = ts
+        times.append(ts)
+        total += size
+        while times[first] <= ts - 1.0 + 1e-6:
+            total -= packets[first][1]
+            first += 1
+        best = max(best, total)
+    return round(best * 8 / 1000) if packets else None
 
 
 class Cancelled(Exception):
@@ -292,6 +330,52 @@ def _fresh(dst: Path, src: Path, side: dict, key: str, opts: dict) -> bool:
     return dst.is_file() and dst.stat().st_mtime >= src.stat().st_mtime and side.get(key) == opts
 
 
+def video_state(src: Path, main: Path, side: dict, key: str, profile: video_profiles.Profile,
+                variant: Path | None = None, force: bool = False) -> tuple[str, Path, int | None]:
+    """What a profile needs for one video: ("fresh"|"shared"|"convert", the file to use, measured peak if known).
+    main: the standard file in the song folder, side: its sidecar, variant: the song's folder of another profile.
+    "shared": the standard file already stays below the profile's peak. Files without stored settings (made before
+    they were stored) count as standard as long as they pass the format check."""
+    def newer(f: Path) -> bool:
+        return f.is_file() and f.stat().st_mtime >= src.stat().st_mtime
+
+    entry = side.get(key) or {}
+    std = video_profiles.get()
+    if profile.tag == "":
+        ok = not force and newer(main) and (entry.get("video") == std.settings if entry.get("video")
+                                            else not check_video(main))
+        return ("fresh" if ok else "convert"), main, entry.get("peak")
+    dst = variant / key
+    if not force:
+        ve = read_side(variant).get(key) or {}
+        if newer(dst) and ve.get("video") == profile.settings:
+            return "fresh", dst, ve.get("peak")
+        if newer(main) and not check_video(main):
+            peak = entry.get("peak") or peak_kbit(main)
+            if peak is not None and peak <= profile.peak:
+                return "shared", main, peak
+    return "convert", dst, None
+
+
+def variant_dir(root: Path, profile: video_profiles.Profile, name: str) -> Path | None:
+    """Folder for the videos a song needs in another profile than the standard (root: folder of all songs)."""
+    return root / "_profile" / profile.tag / name if profile.tag else None
+
+
+def write_side(folder: Path, side: dict):
+    tmp = folder / (SIDECAR + ".tmp")
+    tmp.write_text(json.dumps(side, indent=1), "utf-8")
+    os.replace(tmp, folder / SIDECAR)
+
+
+def read_side(folder: Path) -> dict:
+    try:
+        side = json.loads((folder / SIDECAR).read_text("utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return side if side.get("version") == FORMAT_VERSION else {}
+
+
 def _copy(src: Path, dst: Path) -> bool:
     """Copy unchanged (keeps mtime); False if dst is already identical in size and time."""
     if dst.is_file():
@@ -313,11 +397,15 @@ def main_txt(folder: Path) -> tuple[Path, dict] | None:
 
 
 def convert(src: Path, out: Path, lufs: float | None = None, force: bool = False, log=print,
-            progress=None, cancelled=None, txt: Path | None = None, media: Path | None = None) -> dict:
+            progress=None, cancelled=None, txt: Path | None = None, media: Path | None = None,
+            profile: video_profiles.Profile | None = None, variant: Path | None = None) -> dict:
     """Convert one UltraStar folder into out (the song's own folder); txt = the song file (default main_txt),
     media = folder of the audio/video files if not the .txt folder (SingStar songs converted by ss_to_us.py).
+    profile = video profile of the target; unless it is the standard, its video goes into variant (the song's folder of
+    that profile), everything else stays shared in out.
     Returns
-    {"files": [relative paths to transfer], "notes": [...], "warnings": [...]}. Raises SongError if the song
+    {"files": [relative paths to transfer], "paths": {relative path: local file}, "video": settings of the video
+    ("" without one), "notes": [...], "warnings": [...]}. Raises SongError if the song
     cannot play on the MiSTer (no audio, invalid name, ffmpeg error) and Cancelled."""
     if txt:
         h = header(txt)
@@ -326,14 +414,13 @@ def convert(src: Path, out: Path, lufs: float | None = None, force: bool = False
         txts = [main_txt(src)] if main_txt(src) else []
     if not txts:
         raise SongError("keine UltraStar-.txt mit #BPM im Ordner")
+    profile = profile or video_profiles.get()
+    if profile.tag and variant is None:
+        raise ValueError("variant folder needed for this profile")
     out.mkdir(parents=True, exist_ok=True)
-    side_p = out / SIDECAR
-    try:
-        side = json.loads(side_p.read_text("utf-8")) if side_p.exists() and not force else {}
-    except ValueError:
-        side = {}
-    if side.get("version") != FORMAT_VERSION:
-        side = {}
+    side = read_side(out)
+    paths: dict[str, Path] = {}
+    has_video = False
     new_side = {"version": FORMAT_VERSION}
     files, notes, warnings = [], [], []
 
@@ -375,26 +462,52 @@ def convert(src: Path, out: Path, lufs: float | None = None, force: bool = False
             else:
                 rel = mister_name(vref, ".mpg")
                 want(rel)
-                jobs.append(("video", v, rel, VIDEO_OPTS, "MPEG-1 640×360"))
+                jobs.append(("video", v, rel, None, f"MPEG-1 640×360, bis {profile.peak} kbit/s"))
     seen = set()
     for kind, s, rel, opts, why in jobs:
         if rel in seen:
             continue
         seen.add(rel)
-        dst = out / rel
-        new_side[rel] = opts
-        if _fresh(dst, s, side, rel, opts):
-            notes.append(f"{PurePosixPath(rel).name} aktuell")
-            continue
+        if kind == "video":
+            has_video = True
+            how, dst, peak = video_state(s, out / rel, side, rel, profile, variant, force)
+            paths[rel] = dst
+            if profile.tag and side.get(rel) is not None:
+                new_side[rel] = side[rel]  # the standard file stays as it is
+            if how != "convert":
+                if how == "shared":
+                    new_side[rel] = {**(side.get(rel) or {}), "peak": peak}
+                    notes.append(f"{PurePosixPath(rel).name}: Standardfassung mitgenutzt (Spitze {peak} kbit/s)")
+                else:
+                    if not profile.tag:
+                        new_side[rel] = side.get(rel) or {}
+                    notes.append(f"{PurePosixPath(rel).name} aktuell")
+                continue
+        else:
+            dst = out / rel
+            new_side[rel] = opts
+            if not force and _fresh(dst, s, side, rel, opts):
+                notes.append(f"{PurePosixPath(rel).name} aktuell")
+                continue
         total = duration(s)
         label = "Audio" if kind == "audio" else "Video"
         log(f"{label}: {s.name} → {PurePosixPath(rel).name} ({why})")
-        args = audio_cmd(s, dst, opts["lufs"]) if kind == "audio" else video_cmd(s, dst)
+        args = audio_cmd(s, dst, opts["lufs"]) if kind == "audio" else video_cmd(s, dst, profile)
         ffmpeg(args, dst, total, (lambda f, l=label: progress(l, f)) if progress else None, cancelled)
+        if kind == "video":
+            if pr := check_video(dst):
+                raise SongError(f"{PurePosixPath(rel).name} ungültig: {pr}")
+            entry = {"video": profile.settings, "profile": profile.key, "peak": peak_kbit(dst)}
+            if profile.tag:
+                variant.mkdir(parents=True, exist_ok=True)
+                write_side(variant, {**read_side(variant), "version": FORMAT_VERSION, rel: entry})
+            else:
+                new_side[rel] = entry
         notes.append(f"{PurePosixPath(rel).name} erzeugt")
     for rel in files:
+        paths.setdefault(rel, out / rel)
         if rel.endswith(SUFFIX + ".mpg"):
-            pr = check_video(out / rel)
+            pr = check_video(paths[rel])
             if pr:
                 raise SongError(f"{PurePosixPath(rel).name} ungültig: {pr}")
     # remove what no longer belongs to the song (e.g. old .mister.ogg after switching normalisation off)
@@ -402,8 +515,9 @@ def convert(src: Path, out: Path, lufs: float | None = None, force: bool = False
     for p in out.iterdir():
         if p.name.lower() not in keep:
             shutil.rmtree(p) if p.is_dir() else p.unlink()
-    side_p.write_text(json.dumps(new_side, indent=1), "utf-8")
-    return {"files": files, "notes": notes, "warnings": warnings}
+    write_side(out, new_side)
+    return {"files": files, "paths": paths, "video": profile.settings if has_video else "", "notes": notes,
+            "warnings": warnings}
 
 
 # ---------------------------------------------------------------- CLI
@@ -417,15 +531,24 @@ def main(argv: list[str]) -> int:
     c.add_argument("--out", required=True, help="output root; one folder per song")
     c.add_argument("--normalize", type=float, metavar="LUFS")
     c.add_argument("--force", action="store_true")
+    c.add_argument("--profile", choices=list(video_profiles.PROFILES), default=video_profiles.DEFAULT)
+    c.add_argument("--maxrate", type=int, metavar="KBIT", help="own peak bitrate, 500-6500 kbit/s")
     k = sub.add_parser("check")
     k.add_argument("dirs", nargs="+")
     a = ap.parse_args(argv)
     bad = 0
     if a.cmd == "convert":
+        try:
+            prof = video_profiles.get(a.profile, a.maxrate)
+        except ValueError as e:
+            ap.error(str(e))
         for s in map(Path, a.src):
             dst = Path(a.out) / safe_name(s.name)
             try:
-                r = convert(s, dst, a.normalize, a.force)
+                r = convert(s, dst, a.normalize, a.force, profile=prof, variant=variant_dir(Path(a.out), prof, dst.name))
+                for rel, p in r["paths"].items():
+                    if p != dst / rel:
+                        print(f"     Video dieses Profils: {p}")
                 print(f"OK   {s.name}: " + ", ".join(r["notes"] + r["warnings"]))
             except SongError as e:
                 bad += 1

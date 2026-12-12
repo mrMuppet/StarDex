@@ -78,12 +78,15 @@ WAIT_WHY = {"pending": "liegt in /data/pkg – mit dem GoldHEN-Paket-Installer i
             "queued": "fürs Disc-Pack vorgemerkt – wird übertragen, sobald die PS4 erreichbar ist"}
 
 
-def cell(on: str | None, fmt: dict | None, noted_replace: bool = False) -> dict:
+def cell(on: str | None, fmt: dict | None, noted_replace: bool = False, outdated: str | None = None) -> dict:
     """What a cell shows apart from the tick. on: the console state from app.merged (installed, pending, disc,
-    queued, leaving, yes, no, failed, na, nopkg); fmt: sources.formats() of the console's type."""
+    queued, leaving, yes, no, failed, na, nopkg); fmt: sources.formats() of the console's type; outdated: reason why
+    this console's copy is old although the version on the PC is not (MiSTer: video profile changed)."""
     if on in HAVE:
         if noted_replace:
             return {"have": "have", "can": True, "keep": "stale", "why": "neues Paket gebaut, auf der PS4 noch die alte Fassung"}
+        if outdated:
+            return {"have": "have", "can": True, "keep": "stale", "why": outdated}
         if fmt and fmt.get("state") in ("stale", "other"):
             return {"have": "have", "can": True, "keep": "stale", "why": fmt.get("why") or "veraltet"}
         return {"have": "have", "can": True, "keep": "ok", "why": ""}

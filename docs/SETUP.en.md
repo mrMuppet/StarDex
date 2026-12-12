@@ -47,6 +47,7 @@ The PS3 is recommended (SingStar has less delay there, transfer without packages
 - MiSTer with StarCore installed (`/media/fat/StarCore/`, songs in `/media/fat/games/StarCore/`, `/media/fat/Scripts/starcore.sh`).
 - In StarDex under Settings → Consoles “+ MiSTer”: enter the IP and root's password. Songs go over FTP, StarCore is
   then restarted over SSH. UltraStar and SingStar songs (PS2 only with a PS4 package); ffmpeg converts them on the PC.
+- If videos stutter, choose the video profile “MiSTer, low bitrate” for the device and sync afterwards.
 
 ## Additional programs
 

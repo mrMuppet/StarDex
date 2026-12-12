@@ -85,9 +85,14 @@ Lokale Web-App zum Verwalten einer eigenen SingStar-Songsammlung für **PS4** (C
 - **Alle Songs der Bibliothek**: UltraStar-Ordner direkt, SingStar-Songs (PS3-Bibliothek, PS3-Disc, PS2 über das
   PS4-Paket) werden zuerst ins UltraStar-Format umgewandelt (`tools/ss_to_us.py`, Ton und Bild aus `video.mp4`).
   PS2-Songs ohne PS4-Paket zeigen „erst Paket bauen“. „Auf MiSTer übertragen“ wandelt am PC um (`tools/to_mister.py`) und überträgt:
-  Video immer als `<stem>.mister.mpg` (MPEG-1, 640×360, ≤ 30 fps, höchstens 6,5 Mbit/s), Audio unverändert, wenn es
+  Video immer als `<stem>.mister.mpg` (MPEG-1, 640×360, ≤ 30 fps, Bitrate nach Videoprofil), Audio unverändert, wenn es
   MP3/Ogg Vorbis ist, sonst `<stem>.mister.ogg`. Die `.txt` bleibt Byte für Byte gleich, das Originalvideo wird nicht
   übertragen. Optional Lautheit angleichen (−14 LUFS).
+- **Videoprofil je Gerät** (Einstellungen → Konsolen; Werte in `tools/video_profiles.py`): „MiSTer (Standard)“ bis
+  6,5 Mbit/s, „MiSTer, niedrige Bitrate“ bis 2,5 Mbit/s; wahlweise eine eigene Spitzenbitrate von 500 bis 6500 kbit/s.
+  Nach einem Wechsel sagt StarDex, wie viele Videos neu umgewandelt werden müssen, und startet erst nach „Abgleichen“.
+  Die Songs stehen bis dahin auf ↻. Videos beider Profile bleiben am PC (andere Profile unter `_profile/`), Text und
+  Ton sind gemeinsam; liegt das Standardvideo schon unter der Grenze, wird es mitgenutzt.
 - Die umgewandelten Songs bleiben im Ordner „MiSTer-Fassungen“ (Standard `build/mister/`); unveränderte Songs werden
   nicht neu umgewandelt, und auf dem MiSTer werden nur geänderte Dateien übertragen.
 - Jeder Song geht erst in einen temporären Ordner und wird am Ende umbenannt; ein Fehler betrifft nur diesen Song

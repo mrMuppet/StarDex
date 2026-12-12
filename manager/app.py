@@ -52,6 +52,7 @@ import usdbdl
 import usdbinfo
 import usdbupdates
 import versions
+import video_profiles  # tools/, on sys.path via library
 
 app = Flask(__name__, static_folder=None)
 storage.adopt_on_start()  # library data still in manager/data -> <library>/stardex (once)
@@ -221,6 +222,7 @@ def add_cells(rows: list[dict], cons: list[tuple[dict, dict]]):
     sel = sync.load()["want"]
     want = {cid: set(sel.get(cid, [])) for cid in types}
     repl = store.load("ps4_replace", {})
+    misters = {c["id"]: (mister.profile(c), store.load(f"mister_{c['id']}", {})) for c in active if c["type"] == "mister"}
     for r in rows:
         cells = {}
         for cid in types:
@@ -233,7 +235,9 @@ def add_cells(rows: list[dict], cons: list[tuple[dict, dict]]):
                 c = {"have": "", "can": False, "keep": "na",
                      "why": "noch nicht umgewandelt – bekommt erst beim Bau des PS4-Pakets eine Song-ID"}
             else:
-                c = sync.cell(on, (r.get("fmt") or {}).get(types[cid]), r["id"] in repl.get(cid, []))
+                c = sync.cell(on, (r.get("fmt") or {}).get(types[cid]), r["id"] in repl.get(cid, []),
+                              mister.profile_stale(misters[cid][1].get(str(r["id"])), misters[cid][0])
+                              if cid in misters else None)
             c["want"] = r["id"] in want[cid]
             c["k"] = sync.state(c, c["want"])
             cells[cid] = c
@@ -266,7 +270,8 @@ def profile_text(c: dict) -> str:
         return f"{loud} · {video} · {adrs}{disc}"
     if c["type"] == "ps3":
         return f"{loud} · höchstens 720p · {adrs}"
-    return f"{loud} · 640×360 MPEG-1"
+    p = mister.profile(c)
+    return f"{loud} · 640×360 MPEG-1 bis {p.peak} kbit/s"
 
 
 def consoles_info() -> list[dict]:
@@ -281,7 +286,8 @@ def consoles_info() -> list[dict]:
              "queued": len(store.load("deploy_pending", {}).get(cid, [])),
              "ask": ask.get(cid, True), "profile": profile_text(c)}
         if c["type"] == "mister":
-            x.update(user=c.get("user", "root"), root=mister.root(c), pass_set=bool(mister.password(cid)))
+            x.update(user=c.get("user", "root"), root=mister.root(c), pass_set=bool(mister.password(cid)),
+                     video_profile=mister.profile(c).key, video_peak=c.get("video_peak"))
         if c["type"] == "ps4":
             x["install"] = c.get("install", "pkg")
             x["replace"] = len(store.load("ps4_replace", {}).get(cid, []))
@@ -1443,6 +1449,18 @@ def api_mister_remove():
                    error=None if jobs else "Nichts zu entfernen")
 
 
+@app.get("/api/mister/profile")
+def api_mister_profile():
+    """After a profile change: how many ticked songs on this console need another video, and how many of them have to be
+    converted ("ready": a fitting file is on the PC already). Starts nothing."""
+    c = mister_target({"console": request.args.get("console")})
+    p, sent, ss = mister.profile(c), store.load(f"mister_{c['id']}", {}), songs()
+    items = [ss[r["id"]] for r in merged() if r["id"] in ss
+             and (x := (r.get("cells") or {}).get(c["id"])) and x["want"] and x["have"]
+             and mister.source(ss[r["id"]]) and mister.profile_stale(sent.get(str(r["id"])), p)]
+    return jsonify(ok=True, label=p.label, peak=p.peak, **mister.profile_preview(c, items))
+
+
 @app.post("/api/mister/restart")
 def api_mister_restart():
     c = mister_target(request.get_json(force=True))
@@ -1524,6 +1542,9 @@ def api_settings():
                     "usdb_pass_set": bool(sec.get("usdb_pass")), "ps3_keep": p3["keep"], "ps3_dir": p3["dir"],
                     "ps3_usage": ps3versions.usage(), "paths": paths, "mister_dir": mister.settings()["dir"],
                     "storage": storage.current(), "versions": versions.get(), "versions_fixed": versions.FIXED,
+                    "video_profiles": [{"key": p.key, "label": p.label, "note": p.note, "peak": p.peak}
+                                       for p in video_profiles.PROFILES.values()],
+                    "video_peak_range": video_profiles.PEAK_RANGE,
                     "mister_normalize": mister.settings()["normalize"],
                     "lang": store.load("settings", {}).get("lang", "de")})
 
@@ -1593,6 +1614,10 @@ def clean_consoles(items: list, passwords: dict | None = None) -> list[dict]:
             if not r.startswith("/"):
                 raise ValueError(f"MiSTer-Songordner muss ein absoluter Pfad sein: {r}")
             c["root"] = r
+            c["video_profile"] = x.get("video_profile") or video_profiles.DEFAULT
+            if c["video_profile"] not in video_profiles.PROFILES:
+                raise ValueError(f"Unbekanntes Videoprofil: {c['video_profile']}")
+            c["video_peak"] = video_profiles.check_peak(x.get("video_peak"))
             if x.get("password") and passwords is not None:
                 passwords[cid] = str(x["password"])
         if t == "ps4":  # how songs get onto this PS4: PKG (/data/pkg + GoldHEN package installer) or disc pack (GoldHEN patch)

@@ -26,7 +26,7 @@ lyrics, pitch lines, scoring, video, cover, preview and chorus.
 | Read favourites, statistics, high scores | yes | yes (while SingStar is running) |
 
 Also supported: the **MiSTer** with the StarCore karaoke core. UltraStar songs are converted with `tools/to_mister.py`
-(MPEG-1 video 640×360, audio only when needed) and transferred by FTP.
+(MPEG-1 video 640×360 in two bitrate profiles, audio only when needed) and transferred by FTP.
 
 The **song manager** (`manager/`, web app) handles all consoles at once: library, issue list, disc import, USDB
 wishlist, building and transferring. You tick per song which device it should be on; **“Sync”** first shows what
@@ -105,6 +105,7 @@ PS4:
 ```
 manager/          song manager (Flask web app, port 5077)
 tools/            converters (PS3/PS4), package building, disc pack, batch runs
+tests/            automatic tests (`python -m unittest discover tests`)
 tools/dev/        developer tools: eboot analysis, tests, PS4 remote control (remote/)
 tools/payload/    GoldHEN payload dl0link (symlink download0/Pack0.psarc)
 docs/             setup, technical notes, format description, screenshots

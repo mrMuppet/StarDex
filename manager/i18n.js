@@ -242,6 +242,10 @@ const EN = {
   'Was StarDex für jedes Gerät baut. Ändert man Lautheit oder Video – oder baut eine neue StarDex-Version den Ton besser –, werden die betroffenen Fassungen als':
     'What StarDex builds for each device. If you change loudness or video – or a new StarDex version builds the sound better –, the affected versions are marked as',
   'markiert (Filter „Veraltet“) und beim nächsten Abgleichen neu erzeugt.': '(filter “Outdated”) and are rebuilt with the next sync.',
+  'MiSTer (Standard)': 'MiSTer (standard)', 'MiSTer, niedrige Bitrate': 'MiSTer, low bitrate', 'beste Qualität, bis 6,5 Mbit/s': 'best quality, up to 6.5 Mbit/s',
+  'für langsamere Systeme, bis 2,5 Mbit/s': 'for slower systems, up to 2.5 Mbit/s', 'Spitze': 'Peak',
+  'Wie Videos für dieses Gerät umgewandelt werden. Ruckelt es, hilft die niedrige Bitrate. Größe und Format sind immer gleich.': 'How videos are converted for this device. If they stutter, the low bitrate helps. Size and format are always the same.',
+  'Ohne Abgleichen bleibt auf dem Gerät alles, wie es ist; die Songs stehen dann als veraltet in der Liste.': 'Without syncing everything on the device stays as it is; the songs are then listed as outdated.',
   'neue UltraStar-Songs, noch nicht umgewandelt': 'new UltraStar songs, not converted yet',
   'auf einer Konsole, aber nicht am PC – auf den PC holen': 'on a console but not on the PC – copy it to the PC',
   'Welche Fassung es am PC gibt: ✓ gebaut · ↻ veraltet (Quelle seitdem geändert) · ⇄ aus anderer Quelle als der Master · ○ baubar · – nicht möglich':
@@ -249,6 +253,10 @@ const EN = {
 
 };
 const RULES = [
+  [/^Eigene Spitzenbitrate, (\d+) bis (\d+) kbit\/s\. Leer = Wert des Profils\. Durchschnitt und Puffer ändern sich im gleichen Verhältnis\.$/, 'Own peak bitrate, $1 to $2 kbit/s. Empty = value of the profile. Average and buffer change in the same proportion.'],
+  [/^Anderes Videoprofil für (.+)$/, 'Other video profile for $1'], [/^(\d+) Songs auf dem Gerät brauchen ein anderes Video\.$/, '$1 songs on the device need another video.'],
+  [/^(\d+) Videos müssen neu umgewandelt werden\.$/, '$1 videos have to be converted again.'], [/^(\d+) sind schon passend am PC\.$/, '$1 are on the PC already.'],
+  [/^Spitzenbitrate muss zwischen (\d+) und (\d+) kbit\/s liegen$/, 'The peak bitrate must be between $1 and $2 kbit/s'], [/^Spitzenbitrate ungültig: (.+)$/, 'Invalid peak bitrate: $1'],
   [/^(\d+) veraltet \(Profil, Quelle oder neue StarDex-Version – Grund im Tooltip\)$/, '$1 outdated (profile, source or new StarDex version – reason in the tooltip)'],
   [/^(\d+) Schritte bis zum ausgewählten Stand$/, '$1 steps to the selected state'],
   [/^(\d+) USDB-Updates übernehmen$/, 'Apply $1 USDB updates'],
@@ -379,6 +387,7 @@ const RULES = [
   [/^(.+) einlesen$/, 'Import $1'], [/^(.+) bauen$/, 'Build $1'],   // generic, keep last
 ];
 const PHRASES = [
+  ['Videoprofil geändert, jetzt ', 'video profile changed, now '], ['„MiSTer (Standard)“ bis ', '“MiSTer (standard)” up to '], ['„MiSTer, niedrige Bitrate“ bis ', '“MiSTer, low bitrate” up to '], ['640×360 MPEG-1 bis ', '640×360 MPEG-1 up to '],
   ['fehlt – wird beim Abgleichen gebaut und übertragen', 'missing – built and transferred when syncing'],
   ['veraltet – wird beim Abgleichen ersetzt', 'outdated – replaced when syncing'],
   ['abgewählt, noch drauf – wird beim Abgleichen entfernt', 'unticked, still there – removed when syncing'],

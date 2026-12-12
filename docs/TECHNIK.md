@@ -163,10 +163,20 @@ dekodiert nur.
   `.mister.ogg` → `.mister.mp3` → Originaldatei, Video `.mister.mpg` → Original-`.mpg`.
 - Video: `-f mpeg` (MPEG-1 System Stream, nicht `vob`), `mpeg1video`, 640×360 eingepasst mit schwarzen Rändern,
   `yuv420p`, `-qmin 2 -b:v 4500k -maxrate 6500k -bufsize 4000k -g 15 -bf 2` und
-  `-mbd rd -trellis 2 -cmp 2 -subcmp 2 -dia_size 2 -sws_flags lanczos` (seit 07.12.; ältere Fassungen mit
-  2,5 Mbit/s bleiben gültig und werden beim nächsten Export neu umgewandelt), keine Tonspur. Bildrate: 23,976/24/25/
+  `-mbd rd -trellis 2 -cmp 2 -subcmp 2 -dia_size 2 -sws_flags lanczos` (seit 07.12.; ältere Videos ohne
+  gespeicherte Einstellungen, bis 2,5 Mbit/s, bleiben gültig und werden nicht neu umgewandelt), keine Tonspur. Bildrate: 23,976/24/25/
   29,97/30 bleiben, 50/59,94/60 werden halbiert, alles andere 30. Ohne Bitrate-Obergrenze erreichen unruhige Clips
   10+ Mbit/s, das schafft der ARM nicht.
+- **Videoprofile** (`tools/video_profiles.py`, ein Eintrag je Geräteart): `mister` = Werte oben, `mister-low` =
+  `-qmin 4 -b:v 1800k -maxrate 2500k -bufsize 1835k`. Eigene Spitzenbitrate (500–6500 kbit/s): Durchschnitt und Puffer
+  im gleichen Verhältnis. Am Gerät stehen `video_profile` und `video_peak`. `mister` liegt im Song-Ordner, andere
+  Profile unter `<MiSTer-Fassungen>/_profile/<profil>/<song>/`. `stardex_mister.json` hält je Video Einstellungen,
+  Profil und gemessene Spitze fest, `mister_<gerät>.json` die zuletzt übertragenen Einstellungen: daraus ergibt sich
+  „veraltet“ nach einem Wechsel, in beide Richtungen.
+- **Gemessene Spitze** = größte Datenmenge in 1 s (Paketgrößen aus ffprobe). Sie darf über `-maxrate` liegen, weil der
+  Puffer dazukommt: Miike Snow – Burial 6028 (`mister`) und 4085 kbit/s (`mister-low`), das ruhige Aquarius 979. Nur
+  wenn die gemessene Spitze des Standardvideos höchstens `-maxrate` beträgt, nutzt ein anderes Profil es mit.
+- Tests: `python -m unittest discover tests` (braucht ffmpeg).
 - Geprüft wird wie auf dem MiSTer: Pack-Header `00 00 01 BA` mit MPEG-1-Kennung, Sequence Header 640×360 mit
   Frame-Rate-Code 1–5, keine MPEG-2-Sequence-Extension. ffprobe zeigt bei diesen Dateien oft die doppelte Bildrate an;
   maßgeblich ist der Frame-Rate-Code.

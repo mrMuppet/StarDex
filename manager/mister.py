@@ -2,8 +2,11 @@
 
 Format: karaoke-mister/docs/mister_song_format.md (converter: tools/to_mister.py). The conversion runs on the PC
 into the folder "MiSTer-Fassungen" (settings, default build/mister/<song folder>/), which is transferred as it is.
+Video profile per console (tools/video_profiles.py): videos of other profiles than the standard are kept in
+_profile/<profile>/<song folder>/. What was sent to which console is in the store file mister_<console id>.
 
-Console entry (settings): {id, type "mister", name, host, port 21, user "root", root "/media/fat/games/StarCore"};
+Console entry (settings): {id, type "mister", name, host, port 21, user "root", root "/media/fat/games/StarCore",
+video_profile "mister" (default), video_peak own peak bitrate in kbit/s or None};
 the root password lives in data/secrets.json ("mister": {console id: password}), never in the repository.
 
 Transfer per song: upload changed files into <root>/../.stardex-tmp/<folder> (outside the library, same file system),
@@ -30,6 +33,7 @@ import consoles
 import library
 import store
 import to_mister  # tools/, on sys.path via library
+import video_profiles  # tools/
 
 DEFAULT_PORT = 21
 DEFAULT_ROOT = "/media/fat/games/StarCore"
@@ -175,6 +179,63 @@ def singstar_folder(s: dict, src: dict, songs: dict | None = None) -> tuple[Path
 
 def out_dir(s: dict) -> Path:
     return Path(settings()["dir"]) / folder_name(s)
+
+
+def profile(c: dict) -> video_profiles.Profile:
+    """Video profile of a console; unknown or invalid entries count as the standard."""
+    try:
+        return video_profiles.get(c.get("video_profile"), c.get("video_peak"))
+    except (KeyError, ValueError):
+        return video_profiles.get()
+
+
+def variant_dir(s: dict, p: video_profiles.Profile) -> Path | None:
+    return to_mister.variant_dir(Path(settings()["dir"]), p, folder_name(s))
+
+
+def profile_stale(sent: dict | None, p: video_profiles.Profile) -> str | None:
+    """Why the video on the console does not match its profile any more, or None. sent: the song's entry in
+    mister_<console>; entries from before the profiles (no "video") are the standard, "" = song without video."""
+    was = (sent or {}).get("video", video_profiles.get().settings)
+    if not was or was == p.settings:
+        return None
+    return f"Videoprofil geändert, jetzt „{p.label}“ bis {p.peak} kbit/s"
+
+
+def profile_preview(c: dict, items: list[dict]) -> dict:
+    """What a profile change means for songs on a console: {"total", "convert", "ready"}. items: songs whose video has
+    to be replaced. Only looks at files, converts nothing."""
+    p = profile(c)
+
+    def ready(s: dict) -> bool:
+        out, var = out_dir(s), variant_dir(s, p)
+        side = to_mister.read_side(out)
+        rels = [k for k in {**side, **(to_mister.read_side(var) if var else {})} if k.endswith(".mister.mpg")]
+        src = source(s)
+        for rel in rels:
+            if src["kind"] == "ultrastar":
+                h = to_mister.header(Path(src["txt"])) or {}
+                orig = to_mister.resolve(Path(src["folder"]), h.get("VIDEO", ""))
+            else:
+                orig = Path(src["dir"]) / "video.mp4" if src["dir"] else None
+            if orig is None or not orig.is_file():
+                return False  # e.g. inside a package: only known when converting
+            if to_mister.video_state(orig, out / rel, side, rel, p, var)[0] == "convert":
+                return False
+        return bool(rels)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+        n = sum(ex.map(ready, items))
+    return {"total": len(items), "convert": len(items) - n, "ready": n}
+
+
+_locks: dict[str, threading.Lock] = {}
+_locks_guard = threading.Lock()
+
+
+def song_lock(name: str) -> threading.Lock:
+    """Two consoles may get the same song at the same time; its folder on the PC is worked on by one job at a time."""
+    with _locks_guard:
+        return _locks.setdefault(name, threading.Lock())
 
 
 # ---------------------------------------------------------------- FTP
@@ -341,11 +402,14 @@ class ExportJob(consoles.Job):
         else:
             self._show(s["id"], f"{name}: SingStar → UltraStar ({SOURCE_NAMES.get(src['via'], src['via'])})")
             folder, txt, media = singstar_folder(s, src, self.library)
-        r = to_mister.convert(folder, out_dir(s), st["loudness"],
-                              log=lambda t: self.log.append(f"{name}: {t}"), progress=prog,
-                              cancelled=lambda: self.cancelled, txt=txt, media=media)
+        p = profile(consoles.get(self.cfg, self.cid))
         import sources
-        sources.write_build(out_dir(s) / "build.json", s, sources.mister_src_key(src, s), "mister")
+        with song_lock(folder_name(s)):
+            r = to_mister.convert(folder, out_dir(s), st["loudness"],
+                                  log=lambda t: self.log.append(f"{name}: {t}"), progress=prog,
+                                  cancelled=lambda: self.cancelled, txt=txt, media=media,
+                                  profile=p, variant=variant_dir(s, p))
+            sources.write_build(out_dir(s) / "build.json", s, sources.mister_src_key(src, s), "mister")
         self._show(s["id"], f"{name}: wartet auf Übertragung")
         return r
 
@@ -371,20 +435,21 @@ class ExportJob(consoles.Job):
                     if f is None:
                         f = connect(c, timeout=60)
                     try:
-                        self._upload(f, c, s, r["files"])
+                        self._upload(f, c, s, r["paths"])
                     except (ftplib.error_temp, EOFError, OSError):  # connection lost: once more with a new one
                         try:
                             f.close()
                         except Exception:  # noqa: BLE001
                             pass
                         f = connect(c, timeout=60)
-                        self._upload(f, c, s, r["files"])
+                        self._upload(f, c, s, r["paths"])
                     self.done_bytes += 1
                     self.done.append(name + (" – " + "; ".join(r["warnings"]) if r["warnings"] else ""))
                     self.log.append(f"{name}: übertragen ({', '.join(r['notes']) or 'unverändert'})")
                     for w in r["warnings"]:
                         self.log.append(f"{name}: Hinweis: {w}")
-                    state[str(s["id"])] = {"folder": folder_name(s), "time": time.time(), "warnings": r["warnings"]}
+                    state[str(s["id"])] = {"folder": folder_name(s), "time": time.time(), "warnings": r["warnings"],
+                                           "video": r["video"]}
                 except to_mister.Cancelled:
                     pass
                 except Exception as e:  # noqa: BLE001  report and go on with the next song
@@ -414,9 +479,12 @@ class ExportJob(consoles.Job):
         self.done_bytes += 1
         self.errors.append(f"{s['artist']} – {s['title']}: {why}")
         self.log.append(f"FEHLER {s['artist']} – {s['title']}: {why}")
-        state[str(s["id"])] = {"folder": folder_name(s), "time": time.time(), "error": why}
+        was = state.get(str(s["id"]), {})
+        state[str(s["id"])] = {"folder": folder_name(s), "time": time.time(), "error": why,
+                               **({"video": was["video"]} if "video" in was else {})}  # still the old one there
 
-    def _upload(self, f: ftplib.FTP, c: dict, s: dict, files: list[str]):
+    def _upload(self, f: ftplib.FTP, c: dict, s: dict, files: dict[str, Path]):
+        """files: {path inside the song folder on the console: local file}."""
         name, local = folder_name(s), out_dir(s)
         label = f"{s['artist']} – {s['title']}"
         dst, tmp = f"{root(c)}/{name}", f"{tmp_base(c)}/{name}"
@@ -427,10 +495,9 @@ class ExportJob(consoles.Job):
         rmtree(f, old)
         have = listing(f, dst)
         f.mkd(tmp)
-        total = sum((local / r).stat().st_size for r in files)
+        total = sum(p.stat().st_size for p in files.values())
         sent, reuse = 0, []
-        for rel in files:
-            p = local / rel
+        for rel, p in files.items():
             st = p.stat()
             e = (have or {}).get(rel)
             rt = _mtime(e.get("modify", "")) if e else None
@@ -467,6 +534,8 @@ class ExportJob(consoles.Job):
             rmtree(f, old)
         if not settings()["keep"]:  # Fassungen: MiSTer version not kept on the PC, built again when needed
             shutil.rmtree(local, ignore_errors=True)
+            if var := variant_dir(s, profile(c)):
+                shutil.rmtree(var, ignore_errors=True)
 
     def _finish(self, c: dict):
         if not self.do_restart:
