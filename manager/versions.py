@@ -63,15 +63,29 @@ def clean(b: dict) -> dict:
     return out
 
 
+def audio_rev() -> int:
+    """Revision of the loudness matching (tools/loudness.py REV); versions built with an older one are outdated."""
+    import loudness  # tools/, on sys.path via library
+    return loudness.REV
+
+
+def audio_note(rev: int) -> str:
+    import loudness
+    return loudness.NOTES.get(rev, "verbesserte Tonbearbeitung")
+
+
 def opts(target: str, src: str | None = None, v: dict | None = None) -> dict:
-    """The options that change a built version (written to build.json, compared for "outdated")."""
+    """The options that change a built version (written to build.json, compared for "outdated"). "audio": the
+    revision of the loudness matching, only where the sound is matched (loudness set)."""
     o = (v or get())[target]
-    if target == "ps4":
-        return {"loudness": o["loudness"], **({"video": o["video"]} if src == "ultrastar" else {})}
-    return {"loudness": o["loudness"]}
+    out = {"loudness": o["loudness"], **({"video": o["video"]} if target == "ps4" and src == "ultrastar" else {})}
+    if o["loudness"] is not None:
+        out["audio"] = audio_rev()
+    return out
 
 
 def old_opts(target: str, src: str | None = None) -> dict:
+    """Versions without "opts" in their build.json: built before the options existed (audio revision 1)."""
     o = OLD[target]
     if target == "ps4":
         return {"loudness": o["loudness"], **({"video": o["video"]} if src == "ultrastar" else {})}

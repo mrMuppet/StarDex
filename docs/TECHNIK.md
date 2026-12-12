@@ -105,6 +105,8 @@ Nebenwirkung: SingStar zeigt gar keine System-Fehlerdialoge mehr.
   (höchstens 3 dB). Leise Songs mit hohen Spitzen bleiben deshalb unter dem Ziel. ffmpegs `loudnorm` wird nicht
   mehr benutzt: Es schaltet trotz `linear=true` still in den dynamischen Modus, sobald die Spitzen keinen Platz
   lassen, und regelt dann alle paar Sekunden nach (hörbares Pumpen, bei „The Hanging Tree“ bis 25 dB).
+  Ändert sich die Angleichung so, dass neue Fassungen anders klingen, `REV` in `tools/loudness.py` erhöhen und in
+  `NOTES` begründen: der Song-Manager markiert dann alle älteren Fassungen (PS4, PS3, MiSTer mit Lautheit) als veraltet.
 - webMAN-FTP ist schnell überlastet („421 Could not create socket“). StarDex wiederholt mit neuer Verbindung, liest
   und schreibt die PS3 nur auf Knopfdruck und ändert die Listen einmal pro Auftrag (Sicherung → Zusammenführen →
   XML-Prüfung → Upload → Zurücklesen).

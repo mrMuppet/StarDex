@@ -365,7 +365,8 @@ def convert(src: Path, out: Path, lufs: float | None = None, force: bool = False
             want(rel)
             why = ("normalisiert" if lufs is not None else f"{ogg} → reines Ogg Vorbis" if ogg
                    else f"{codec or ext.lstrip('.') or '?'} → Ogg Vorbis")
-            jobs.append(("audio", a, rel, {"lufs": lufs}, why))
+            import loudness  # its revision in the sidecar: a better matching converts the audio again
+            jobs.append(("audio", a, rel, {"lufs": lufs, **({"rev": loudness.REV} if lufs is not None else {})}, why))
         vref = h.get("VIDEO", "")
         if vref:
             v = resolve(media or src, vref)

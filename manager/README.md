@@ -18,9 +18,26 @@ Lokale Web-App zum Verwalten einer eigenen SingStar-Songsammlung für **PS4** (C
   In der Spalte „Quelle“ ist der Master umrandet (★ = selbst gewählt), weitere Quellen sind blass.
 - Spalte „Fassungen“: je Ziel (PS4 / PS3 / MiSTer) der Stand am PC – ✓ gebaut bzw. passt schon, ↻ aus anderer
   Quelle als dem Master gebaut (neu bauen), ○ baubar, – nicht möglich; Tooltip mit Quelle und Grund. Filter „Fassungen“.
-- Weitere Spalten: Cover, Interpret, Titel, Edition, ID, wie oft gesungen; dazu je Konsole der Status (installiert / in `/data/pkg` / im Disc-Pack / vorgemerkt / fehlt).
+- Weitere Spalten: Cover, Interpret, Titel, Edition, ID, wie oft gesungen.
+- **Auswahl je Gerät und Abgleichen** (`manager/sync.py`): je Konsole eine Spalte mit Häkchen „soll drauf sein“
+  und dem Zustand ○ fehlt · ✓ aktuell · ↻ veraltet · ◐ unterwegs (PS4: `/data/pkg` bzw. Disc-Pack) · ⚠ Problem ·
+  − abgewählt, noch drauf · · nicht möglich (Grund im Tooltip). Häkchen ändern nur die Auswahl
+  (`<bibliothek>/stardex/selection.json`). Jede aktive Konsole hat sofort ihre Spalte, auch vor dem ersten Lesen
+  (gilt dann als leer); beim ersten Lesen kommt dazu, was schon drauf ist – entfernt wird dadurch nichts.
+  Viele Konsolen: die Tabelle scrollt seitlich.
+  Viele auf einmal: Häkchen in der Spaltenüberschrift (alle angezeigten Songs) oder Songs markieren und unten
+  „+ drauf / − runter“. Gerätekarten zeigen Profil (Fassungen-Optionen), Zahlen und „Beim Verbinden fragen“;
+  „Geräte ausblenden“ in der Abgleich-Leiste blendet sie aus (merkt sich der Browser).
+  „Abgleichen …“ zeigt die Vorschau nach Art (+ hinzufügen, ~ neu bauen & ersetzen, − entfernen; Entfernen nur mit
+  eigenem Häkchen) und startet die vorhandenen Aufträge: PS4 bauen/hochladen/Disc-Pack/ersetzen (SingStar
+  geschlossen), PS3 übertragen/entfernen, MiSTer übertragen/entfernen. Installierte PKGs auf der PS4 lassen sich
+  nur in SingStar löschen. Schnellfilter: Zu tun, Fehlt, Veraltet, Wird entfernt, Probleme, Unterwegs.
 - **Editionen:** Herkunft jedes Songs, z. B. „SingStar ABBA (Europe)“. Sie wird aus Toolbox-Exporten, Disc-Seriennummern (PS3 `keys.db`, PS2 `SYSTEM.CNF`) oder „UltraStar“ / „Eigener Song“ ermittelt.
-- Suche, Sortierung und Filter: Quelle, Konsole, „nur auf Konsole“, Favoriten (irgendwo / auf allen / je Konsole), schon gesungen oder nie gesungen, Duette.
+- Suche, Sortierung und Filter: Quelle, Edition, Konsole, Favoriten (irgendwo / auf allen / je Konsole), schon gesungen
+  oder nie gesungen, Duette, Fassungen. Die Auswahllisten liegen im Feld „Filter ▾“; aktive Filter stehen als Chips
+  mit × neben der Suche.
+- Kopfzeile: je Konsole Name, online/offline und „Lesen“ (Stand, Songs, freier Platz im Tooltip); „PC neu einlesen“
+  und „Einstellungen“ bei schmalem Fenster nur als Symbol.
 - **Duett**-Kennzeichen für Songs mit zwei verschiedenen Stimmen: UltraStar `P1`/`P2`, SingStar mit zwei `<TRACK>`s (auch PS2-Discs). Der Wechselgesang auf einer Spur (`Solo 1`/`Solo 2`) zählt nicht.
 - Cover für jeden Song: UltraStar-Datei, Ausschnitt aus der Texturseite (PS3) oder PS2-Disc.
 
@@ -98,8 +115,8 @@ Lokale Web-App zum Verwalten einer eigenen SingStar-Songsammlung für **PS4** (C
   Verschieben: den ganzen Ordner im Explorer verschieben und den neuen Ort öffnen.
   Alte Installationen mit Einzelordnern: beim Anlegen der Bibliothek bleiben die bisherigen Quellordner als externe
   Quellen, nur die fertigen Fassungen ziehen in `fassungen/` (umgeschaltet wird erst, wenn alles da ist).
-- **Schnellfilter** über der Liste: nur, was zu tun ist (fehlt auf einer Konsole, wartet auf Installation, veraltet,
-  ohne PS4-Paket, neu, zum Entfernen, nur auf Konsole) und nur, wenn es etwas gibt.
+- **Schnellfilter** über der Liste: Zu tun, Fehlt, Veraltet, Wird entfernt, Probleme, Unterwegs, dazu USDB-Update,
+  ohne PS4-Paket, neu, Dublette zum Entfernen, nur auf Konsole – nur, wenn es etwas gibt.
 - **„veraltet“**: Beim Bauen schreibt StarDex zu jeder Fassung eine `build.json` (Quelle + Größe/Zeit der
   Quelldateien; PS4: `<paket>.pkg.build.json`). Ändert sich die UltraStar-Quelle danach (GAP, neue USDB-Version),
   zeigt „Fassungen“ ↻. Ältere Fassungen ohne `build.json` werden über die Dateizeit verglichen. SingStar-Quellen
@@ -111,6 +128,10 @@ Lokale Web-App zum Verwalten einer eigenen SingStar-Songsammlung für **PS4** (C
   Die Konverter bekommen die Werte als Umgebungsvariablen (`SINGSTAR_LOUDNESS`, `SINGSTAR_MAX_HEIGHT`,
   `SINGSTAR_PS3_LOUDNESS`, wie `SINGSTAR_ADRS`); die `build.json` jeder Fassung hält sie unter `opts` fest, eine
   geänderte Option zeigt die damit gebauten Fassungen als ↻ veraltet (mit Grund im Tooltip).
+  Ebenso eine neue **Revision der Lautstärke-Angleichung** (`tools/loudness.py` `REV`, mit Begründung in `NOTES`):
+  sie steht als `"audio"` in jeder `build.json` (MiSTer: in der Ton-Notiz von `to_mister.py`); Fassungen mit älterer
+  Revision zeigen ↻ „mit älterer StarDex-Version gebaut – neu: …“ und werden beim Abgleichen neu gebaut. Gilt nur, wo
+  der Ton angeglichen wird (Lautheit nicht „unverändert“).
 - Oberfläche auf Deutsch oder Englisch (`i18n.js`).
 
 ## Hinweise

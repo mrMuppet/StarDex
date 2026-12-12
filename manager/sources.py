@@ -211,6 +211,10 @@ def stale(s: dict, src: str, built: Path, meta: Path, target: str, v: dict | Non
     now_o = versions.opts(target, src, v)
     was_o = (old or {}).get("opts") or versions.old_opts(target, src)
     if was_o != now_o:
+        was_rest = {k: x for k, x in was_o.items() if k != "audio"}
+        now_rest = {k: x for k, x in now_o.items() if k != "audio"}
+        if was_rest == now_rest and now_o.get("audio"):  # only the converter got better: say what changed
+            return "mit älterer StarDex-Version gebaut – neu: " + versions.audio_note(now_o["audio"])
         return f"gebaut mit {_opts_text(was_o)}, eingestellt: {_opts_text(now_o)}"
     now = signature(s, src)
     if not now:

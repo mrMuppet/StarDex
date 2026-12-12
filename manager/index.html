@@ -18,6 +18,9 @@ h1{font-size:18px;margin:0 10px 0 0}
 h2{font-size:17px;margin:4px 0 8px}h3{font-size:15px;margin:14px 0 6px}
 .console{display:flex;align-items:center;gap:7px;padding:5px 10px;border:1px solid var(--line);border-radius:8px}
 .console small{color:var(--mute)}
+#rescan{margin-left:auto}
+.hbtn{display:inline-flex;align-items:center;gap:6px}.hbtn svg{width:15px;height:15px;flex:none}
+@media (max-width:1180px){.hbtn .lbl{display:none}.hbtn{padding:6px 8px}}#msg:empty{display:none}#msg{flex-basis:100%}
 .dot{width:9px;height:9px;border-radius:50%;background:var(--no)}.dot.on{background:var(--ok)}
 button{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:7px;padding:5px 11px;cursor:pointer}
 button:hover{border-color:var(--acc)}button.primary{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
@@ -32,6 +35,11 @@ main{padding:14px 20px 110px}
 .card.clear{border-style:dashed;color:var(--mute)}
 .welcome{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:12px}
 .filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.fwrap{position:relative}#fnum:empty{display:none}#fnum{background:var(--acc);color:var(--acc-ink);border-radius:9px;padding:0 6px;font-size:12px}
+.fpanel{position:absolute;top:calc(100% + 6px);left:0;z-index:8;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 30px rgb(0 0 0/.15);padding:12px;display:grid;gap:8px;width:min(360px,90vw)}
+.fpanel label{display:grid;grid-template-columns:78px 1fr;align-items:center;gap:8px;font-size:12px;color:var(--mute)}.fpanel select{width:100%;color:var(--ink)}
+.fchip{display:inline-flex;align-items:center;gap:4px;background:color-mix(in srgb,var(--acc) 12%,var(--panel));border:1px solid color-mix(in srgb,var(--acc) 35%,var(--line));border-radius:14px;padding:2px 4px 2px 10px;font-size:12px}
+.fchip button{border:0;background:none;padding:0 5px;font-size:14px;line-height:1;color:var(--mute)}.fchip button:hover{color:var(--bad)}
 input,select,textarea{font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--ink)}
 input[type=checkbox]{padding:0}input[type=range]{padding:0}
 #q{min-width:240px;flex:1;max-width:400px}
@@ -89,6 +97,24 @@ dialog::backdrop{background:rgb(0 0 0/.35)}
 .grp table td{white-space:normal}
 pre.log{max-height:340px;overflow:auto;background:var(--nobg);padding:10px;border-radius:8px;font-size:12px;white-space:pre-wrap}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.devs{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:10px}.devs:empty{display:none}
+.dev{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;display:flex;flex-direction:column;gap:4px}
+.dev h4{margin:0;font-size:15px;display:flex;align-items:center;gap:7px}.dev h4 small{font-weight:400;color:var(--mute)}
+.dev .n{display:flex;flex-wrap:wrap;gap:2px 12px;color:var(--mute);padding-top:6px;margin-top:2px;border-top:1px solid var(--line)}.dev .n b{color:var(--ink)}
+.dev label{display:flex;gap:6px;align-items:center;color:var(--mute);font-size:12px}
+.syncbar{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;background:var(--ink);color:var(--bg);border-radius:10px;padding:9px 14px;margin-bottom:10px}
+.syncbar span{opacity:.8;font-size:13px}.syncbar button{background:var(--bg);color:var(--ink);border-color:var(--bg);font-weight:600;padding:7px 16px}.syncbar #syncgo{margin-left:auto}
+.syncbar #devtoggle{background:none;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 40%,transparent);font-weight:400;padding:5px 10px}
+td.dc label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}td.dc input:disabled{opacity:.35}
+.sy{display:inline-block;min-width:14px;font-weight:700;font-size:15px;text-align:center}
+.sy-missing,.sy-na{color:var(--no)}.sy-ok{color:var(--ok)}.sy-stale{color:var(--warn)}.sy-problem,.sy-extra{color:var(--bad)}.sy-wait{color:var(--p3)}
+th .colall{vertical-align:-2px;margin-right:5px}
+/* many consoles: the library table scrolls sideways (only then: a scrolling box ends the sticky header row) */
+.box.scrollx{overflow-x:auto}
+.bulkc{display:inline-flex;gap:4px;align-items:center;margin-right:6px}
+.plan h4{margin:12px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.plan .k-add{color:var(--p3)}.plan .k-rep{color:var(--warn)}.plan .k-rem{color:var(--bad)}
+.plan ul{margin:0;padding-left:18px;max-height:180px;overflow:auto;font-size:13px}
 @media (max-width:700px){.box{overflow-x:auto}header,main,nav{padding-left:16px;padding-right:16px}#q{min-width:0;width:100%;max-width:none}.form{grid-template-columns:1fr}}
 </style>
 </head>
@@ -97,8 +123,8 @@ pre.log{max-height:340px;overflow:auto;background:var(--nobg);padding:10px;borde
 <header>
   <h1>SingStar Song-Manager</h1>
   <span id="conshead" style="display:contents"></span>
-  <button id="rescan" title="UltraStar-Ordner, PS3-Bibliothek, PS2 und Pakete neu einlesen">PC neu einlesen</button>
-  <button id="setbtn">Einstellungen</button>
+  <button id="rescan" class="hbtn" title="UltraStar-Ordner, PS3-Bibliothek, PS2 und Pakete neu einlesen" aria-label="PC neu einlesen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">PC neu einlesen</span></button>
+  <button id="setbtn" class="hbtn" title="Einstellungen" aria-label="Einstellungen"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span class="lbl">Einstellungen</span></button>
   <span id="msg"></span>
 </header>
 <nav id="tabs">
@@ -112,14 +138,21 @@ pre.log{max-height:340px;overflow:auto;background:var(--nobg);padding:10px;borde
 <main>
 <section id="t-lib">
   <div id="welcome"></div>
+  <div class="devs" id="devs"></div>
+  <div class="syncbar" id="syncbar" hidden></div>
   <div class="cards" id="cards"></div>
   <div class="filters">
     <input type="search" id="q" placeholder="Interpret, Titel, Edition oder ID …">
-    <select id="fsrc"><option value="">Alle Quellen</option><option value="ultrastar">UltraStar</option><option value="ps3disc">PS3-Disc (eingelesen)</option><option value="ps3lib">PS3-Bibliothek</option><option value="ps2">PS2-Disc</option><option value="console">Nur auf Konsole</option><option value="new">Neu (nicht umgewandelt)</option></select>
-    <select id="fed"><option value="">Alle Editionen</option></select>
-    <select id="fcon"><option value="">Alle Konsolen</option></select>
-    <select id="fuse"><option value="">Alle Songs</option></select>
-    <select id="ffmt"><option value="">Alle Fassungen</option></select>
+    <span class="fwrap"><button id="fbtn" aria-expanded="false" aria-controls="fpanel">Filter <span id="fnum"></span> ▾</button>
+    <div id="fpanel" class="fpanel" hidden>
+      <label>Quelle<select id="fsrc"><option value="">Alle Quellen</option><option value="ultrastar">UltraStar</option><option value="ps3disc">PS3-Disc (eingelesen)</option><option value="ps3lib">PS3-Bibliothek</option><option value="ps2">PS2-Disc</option><option value="console">Nur auf Konsole</option><option value="new">Neu (nicht umgewandelt)</option></select></label>
+      <label>Edition<select id="fed"><option value="">Alle Editionen</option></select></label>
+      <label>Konsole<select id="fcon"><option value="">Alle Konsolen</option></select></label>
+      <label>Songs<select id="fuse"><option value="">Alle Songs</option></select></label>
+      <label>Fassungen<select id="ffmt"><option value="">Alle Fassungen</option></select></label>
+      <div class="row" style="justify-content:space-between;margin:2px 0 0"><button class="small" id="freset">Alle zurücksetzen</button><button class="small primary" id="fclose">Fertig</button></div>
+    </div></span>
+    <span id="fchips" style="display:contents"></span>
     <span class="mute" id="count"></span>
   </div>
   <div class="box"><table>
@@ -159,11 +192,9 @@ pre.log{max-height:340px;overflow:auto;background:var(--nobg);padding:10px;borde
 </main>
 <div id="bar">
   <div class="job" id="selrow"><span id="selinfo"></span>
+  <span id="bulk" style="display:contents"></span>
   <button id="build">PS4-Pakete bauen</button>
-  <button class="primary" id="upload">Auf PS4 hochladen (/data/pkg)</button>
-  <button id="ps3w">Auf PS3 übertragen</button>
-  <button id="misterb">Auf MiSTer übertragen</button>
-  <button id="misterrm" class="danger">Vom MiSTer entfernen</button>
+  <button id="usdbupd" class="primary">USDB-Updates übernehmen</button>
   <button id="pullb">Auf den PC holen</button>
   <button id="clear">Auswahl aufheben</button></div>
   <div class="job" id="jobhead" hidden><b id="jobsum"></b><button class="small" id="jobclear">fertige ausblenden</button><button class="small" id="jobfold" title="Aufträge ein-/ausklappen">▾ einklappen</button></div>
@@ -189,7 +220,7 @@ pre.log{max-height:340px;overflow:auto;background:var(--nobg);padding:10px;borde
   <p style="font-size:12px" id="sopenmsg"></p>
   <div id="sfolders"></div>
   <h3>Fassungen</h3>
-  <p class="mute" style="font-size:12px;margin-top:0">Was StarDex für jedes Gerät baut. Ändert man Lautheit oder Video, werden die damit gebauten Fassungen als <b>↻ veraltet</b> markiert (Filter „Veraltet“) und beim nächsten Bauen neu erzeugt.</p>
+  <p class="mute" style="font-size:12px;margin-top:0">Was StarDex für jedes Gerät baut. Ändert man Lautheit oder Video – oder baut eine neue StarDex-Version den Ton besser –, werden die betroffenen Fassungen als <b>↻ veraltet</b> markiert (Filter „Veraltet“) und beim nächsten Abgleichen neu erzeugt.</p>
   <table class="charts vtab"><thead><tr><th></th><th>Am PC behalten</th><th>Lautheit</th><th>Video</th><th>Stimmreduzierung</th></tr></thead><tbody>
    <tr><td><b>PS4</b></td><td class="mute" data-fixed="ps4.keep"></td>
     <td><select data-v="ps4.loudness"><option value="off">unverändert</option><option value="-16">−16 LUFS</option><option value="-14">−14 LUFS</option><option value="-12">−12 LUFS (Standard)</option><option value="-10">−10 LUFS</option><option value="-8">−8 LUFS</option></select></td>
@@ -227,6 +258,70 @@ const ST={installed:['installiert','ok'],pending:['wartet','warn'],no:['fehlt','
   disc:['im Disc-Pack','ok'],queued:['vorgemerkt','warn'],leaving:['wird entfernt','warn'],
   na:['nicht möglich','mute'],nopkg:['erst Paket bauen','warn'],failed:['Fehler','bad']};
 const HAVE4=['installed','disc','queued'];  // on a PS4 or on its way there
+/* selection per song and console (manager/sync.py): the tick says "should be there", the symbol shows the state */
+const SY={missing:['○','fehlt – wird beim Abgleichen gebaut und übertragen'],ok:['✓','aktuell'],stale:['↻','veraltet – wird beim Abgleichen ersetzt'],
+  wait:['◐','unterwegs'],problem:['⚠','Problem'],extra:['−','abgewählt, noch drauf – wird beim Abgleichen entfernt'],none:['',''],na:['·','nicht möglich']};
+const SY_ORDER=['problem','stale','missing','extra','wait','ok','none','na'];
+const cellK=(s,cid)=>{const c=s.cells?.[cid];if(!c)return null;return c.have?(c.want?c.keep:'extra'):!c.can?'na':c.want?c.keep:'none'};
+const anyK=(s,...ks)=>conAct().some(c=>ks.includes(cellK(s,c.id)));
+const cellOk=(s,cid)=>{const c=s.cells?.[cid];return !!c&&(c.can||c.have)};
+function cellB(s,cid){const c=s.cells?.[cid];if(!c)return'<span class="mute">–</span>';const k=cellK(s,cid);
+  const tip=[SY[k][1]||(c.want?'':'nicht ausgewählt'),c.why].filter(Boolean).join(': ');
+  return `<label title="${esc(tip)}"><input type="checkbox" data-want="${esc(cid)}" ${c.want?'checked':''} ${cellOk(s,cid)?'':'disabled'} aria-label="${esc(cname(cid)+': '+tip)}"><span class="sy sy-${k}">${SY[k][0]}</span></label>`}
+async function setWant(cid,ids,on){
+  ids=ids.filter(i=>i>0);if(!ids.length)return;
+  const set=new Set(ids);data.songs.forEach(s=>{if(set.has(s.id)&&s.cells?.[cid]&&cellOk(s,cid))s.cells[cid].want=on});render();
+  const r=await api('/api/sync/want',{method:'POST',body:{console:cid,ids,on}});if(r.ok===false){$('#msg').textContent=r.error;load()}}
+function syncCounts(cid){const n={want:0,missing:0,stale:0,extra:0,problem:0,wait:0};
+  for(const s of data.songs){const c=s.cells?.[cid];if(!c)continue;if(c.want)n.want++;const k=cellK(s,cid);if(k in n)n[k]++}return n}
+let devsShown=true;try{devsShown=localStorage.getItem('ssm-devs')!=='0'}catch(e){}
+function renderDevs(){
+  $('#devs').hidden=!devsShown;
+  $('#devs').innerHTML=conAct().map(c=>{const n=syncCounts(c.id);
+    return `<div class="dev"><h4><span class="dot ${c.online?'on':''}"></span>${esc(c.name)} <small>${c.online?'online':'offline'}${c.type==='ps4'&&c.disc?' · Disc-Pack':''}${c.time?'':' · noch nicht gelesen'}</small></h4>
+      <div>${esc(c.profile||'')}</div>${n.stale?`<div class="lvl-warn">${n.stale} veraltet (Profil, Quelle oder neue StarDex-Version – Grund im Tooltip)</div>`:''}
+      <div class="n"><span><b>${n.want}</b> ausgewählt</span><span><b>${n.missing}</b> fehlen</span><span><b>${n.stale}</b> veraltet</span><span><b>${n.extra}</b> zu entfernen</span>${n.wait?`<span><b>${n.wait}</b> unterwegs</span>`:''}${n.problem?`<span class="err"><b>${n.problem}</b> Problem</span>`:''}</div>
+      <label><input type="checkbox" data-ask="${esc(c.id)}" ${c.ask?'checked':''}> Beim Verbinden fragen, ob abgeglichen werden soll</label></div>`}).join('');
+  const t={missing:0,stale:0,extra:0,problem:0};conAct().forEach(c=>{const n=syncCounts(c.id);for(const k in t)t[k]+=n[k]});
+  const steps=t.missing+t.stale+t.extra+t.problem;
+  $('#syncbar').hidden=!conAct().length;
+  $('#syncbar').innerHTML=`<b>${steps?`${steps} Schritte bis zum ausgewählten Stand`:'Alles auf dem ausgewählten Stand'}</b><span>+${t.missing+t.problem} hinzufügen · ~${t.stale} ersetzen · −${t.extra} entfernen</span><button id="syncgo" ${steps?'':'disabled'}>Abgleichen …</button><button id="devtoggle" class="small" title="Gerätekarten mit Profil und Zahlen ein- oder ausblenden" aria-expanded="${devsShown}">${devsShown?'Geräte ausblenden':'Geräte einblenden'}</button>`;
+}
+$('#devs').addEventListener('change',async e=>{const a=e.target.dataset.ask;if(!a)return;const c=conAll().find(x=>x.id===a);if(c)c.ask=e.target.checked;
+  const r=await api('/api/sync/ask',{method:'POST',body:{console:a,on:e.target.checked}});if(r.ok===false)$('#msg').textContent=r.error});
+$('#syncbar').addEventListener('click',e=>{if(e.target.id==='syncgo')syncDialog();
+  if(e.target.id==='devtoggle'){devsShown=!devsShown;try{localStorage.setItem('ssm-devs',devsShown?'1':'0')}catch(e){}renderDevs()}});
+async function syncDialog(cids=conAct().map(c=>c.id),head=''){
+  const grp={add:[],rep:[],rem:[]},cons=conAct().filter(c=>cids.includes(c.id));
+  for(const s of data.songs){const w={add:[],rep:[],rem:[]};
+    for(const c of cons){const k=cellK(s,c.id);if(k==='missing'||k==='problem')w.add.push(c.name);else if(k==='stale')w.rep.push(c.name);else if(k==='extra')w.rem.push(c.name)}
+    for(const g in w)if(w[g].length)grp[g].push(`${s.artist} – ${s.title}: ${w[g].join(', ')}`)}
+  const total=grp.add.length+grp.rep.length+grp.rem.length;
+  if(!total){if(!head)$('#msg').textContent='Nichts zu tun – alles auf dem ausgewählten Stand.';return}
+  const li=a=>`<ul data-notr>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
+  const hints=[];
+  const p4=cons.filter(c=>c.type==='ps4'&&!c.disc);
+  if(p4.some(c=>data.songs.some(s=>cellK(s,c.id)==='stale')))hints.push('PS4: Zum Ersetzen installierter Pakete muss SingStar geschlossen sein.');
+  if(p4.some(c=>data.songs.some(s=>cellK(s,c.id)==='extra'&&s.on?.[c.id]==='installed')))hints.push('PS4 mit PKG: installierte Songs lassen sich nur in SingStar löschen (Einstellungen → Songs löschen).');
+  const off=cons.filter(c=>!c.online&&c.type!=='ps4'&&data.songs.some(s=>['missing','problem','stale','extra'].includes(cellK(s,c.id))));if(off.length)hints.push(`Nicht erreichbar, wird übersprungen: ${esc(off.map(c=>c.name).join(', '))}.`);
+  const ok=await ask(`<div class="plan"><h3>${head||'Abgleich-Vorschau'}</h3>`
+    +(grp.add.length?`<h4 class="k-add">+ Hinzufügen · ${grp.add.length}</h4>${li(grp.add)}`:'')
+    +(grp.rep.length?`<h4 class="k-rep">~ Neu bauen &amp; ersetzen · ${grp.rep.length}</h4>${li(grp.rep)}`:'')
+    +(grp.rem.length?`<h4 class="k-rem">− Entfernen · ${grp.rem.length}</h4>${li(grp.rem)}<p><label class="lvl-error"><input type="checkbox" id="syncrm"> Auch die Songs unter „Entfernen“ von den Geräten löschen</label></p>`:'')
+    +(hints.length?`<p class="mute" style="font-size:13px">${hints.join('<br>')}</p>`:'')
+    +'<p class="mute" style="font-size:12px">Vor jedem Schreiben auf eine Konsole wird gesichert. Bricht ein Schritt ab, wird nichts zurückgedreht – einfach noch einmal abgleichen.</p></div>','Jetzt abgleichen');
+  if(!ok)return;
+  const r=await api('/api/sync/run',{method:'POST',body:{consoles:cids,remove:!!$('#syncrm')?.checked}});
+  if(r.ok===false){$('#msg').textContent=r.error;return}
+  (r.jobs||[]).forEach(watch);sel.clear();load();
+  if(r.notes?.length)await ask(`<h3>Hinweise</h3><ul>${r.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`,'OK')}
+/* "Beim Verbinden fragen": a console comes online with something to do -> offer to sync it */
+let prevOnline=null;
+let resizeT;window.addEventListener('resize',()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{if(tab==='lib'&&data.songs.length)render()},300)});
+function askOnConnect(online){
+  if(prevOnline)for(const c of conAct())if(online[c.id]&&!prevOnline[c.id]&&c.ask&&!$('#confirm').open){
+    const n=syncCounts(c.id);if(n.missing+n.stale+n.extra+n.problem){syncDialog([c.id],`${esc(c.name)} ist online – jetzt abgleichen?`);break}}
+  prevOnline={...online}}
 /* consoles: any number of PS3/PS4 (settings); a song row has on = {console id: state} */
 const conAll=()=>data.consoles||[];
 const conAct=()=>conAll().filter(c=>c.enabled);
@@ -247,7 +342,8 @@ function conText(c){const off=c.online?'':(c.time?'offline · Stand ':'offline �
   return off+ago(c.time)+(c.type==='ps4'?` · ${c.installed} installiert · ${c.pending} in /data/pkg`:` · ${c.songs} Songs`)+(c.free!=null?' · frei '+gb(c.free):'')
     +(c.disc?` · Disc-Pack ${c.disc.uploaded} Songs${c.disc.pending?' (Änderungen offen)':''}`:'')}
 function renderHead(){
-  $('#conshead').innerHTML=conAct().map(c=>`<div class="console"><span class="dot ${c.online?'on':''}"></span><b>${esc(c.name)}</b> <small>${esc(conText(c))}</small> <button class="small" data-scan="${c.id}" ${c.online?'':'disabled title="Konsole ist nicht erreichbar"'}>Lesen</button></div>`).join('')
+  // compact: name + online/offline; the details (last read, songs, free space) as tooltip – the device cards show the rest
+  $('#conshead').innerHTML=conAct().map(c=>`<div class="console" title="${esc(conText(c))}"><span class="dot ${c.online?'on':''}"></span><b>${esc(c.name)}</b> <small>${c.online?'online':'offline'}</small> <button class="small" data-scan="${c.id}" ${c.online?'':'disabled title="Konsole ist nicht erreichbar"'}>Lesen</button></div>`).join('')
     ||'<span class="mute">Keine Konsole eingerichtet – unter Einstellungen hinzufügen.</span>';
 }
 function buildFilters(){
@@ -261,7 +357,7 @@ function buildFilters(){
   keep('#ffmt','<option value="">Alle Fassungen</option><option value="stale">↻ veraltet (Quelle seitdem geändert)</option><option value="other">⇄ aus anderer Quelle als der Master</option><option value="chosen">★ Master selbst gewählt</option>'
     +tgts().map(x=>[['have','vorhanden'],['stale','veraltet'],['other','aus anderer Quelle'],['buildable','baubar, fehlt noch'],['none','nicht möglich']].map(([v,l])=>`<option value="${x}:${v}">${TGT[x]}: ${l}</option>`).join('')).join(''));
   $('#libhead').innerHTML='<th><input type="checkbox" id="all" title="alle angezeigten Songs auswählen"></th><th></th><th data-k="artist">Interpret</th><th data-k="title">Titel</th><th data-k="ed">Edition</th><th data-k="id">ID</th><th data-k="src">Quelle</th><th data-k="fmt" title="Welche Fassung es am PC gibt: ✓ gebaut · ↻ veraltet (Quelle seitdem geändert) · ⇄ aus anderer Quelle als der Master · ○ baubar · – nicht möglich">Fassungen</th><th data-k="plays" title="wie oft gesungen (alle Konsolen)">Gesungen</th>'
-    +conRead().map(c=>`<th data-k="c:${c.id}">${esc(c.name)}</th>`).join('');
+    +conAct().map(c=>`<th data-k="c:${c.id}" title="Häkchen: soll auf ${esc(c.name)} sein. Das Häkchen hier wählt alle angezeigten Songs an oder ab."><input type="checkbox" class="colall" data-colall="${esc(c.id)}" aria-label="Alle angezeigten Songs für ${esc(c.name)}">${esc(c.name)}</th>`).join('');
   }
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const ago=t=>{if(!t)return'nicht gelesen';const m=Math.round((Date.now()/1000-t)/60);return m<1?'gerade eben':m<60?`vor ${m} min`:m<1440?`vor ${Math.round(m/60)} h`:new Date(t*1000).toLocaleString(LOC())};
@@ -314,18 +410,18 @@ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{tab=b.datase
 /* ---------- Bibliothek ---------- */
 /* quick filters: only what there is to do, only when there is something */
 function CARDS(){
-  const c=[];
-  for(const k of conRead()){const v=s=>s.on?.[k.id];
-    if(k.type==='ps4'){
-      c.push([`miss:${k.id}`,`Fehlt auf ${k.name}`,s=>v(s)==='no'&&s.pkg&&s.dupe_state!=='remove',`Paket ist fertig, aber nicht auf ${k.name}`]);
-      if(!k.disc)c.push([`wait:${k.id}`,`${k.name}: wartet auf Installation`,s=>v(s)==='pending','liegt in /data/pkg – mit dem GoldHEN-Paket-Installer installieren']);
-    }else c.push([`miss:${k.id}`,`Fehlt auf ${k.name}`,s=>(v(s)==='no'||v(s)==='failed')&&s.fmt?.[k.type]?.state!=='none',`lässt sich auf ${k.name} übertragen`])}
-  return c.concat([
-   ['stale','Veraltet',s=>Object.values(s.fmt||{}).some(f=>f.state==='stale'),'Quelle seit dem Bau geändert – neu bauen'],
+  return [
+   ['todo','Zu tun',s=>anyK(s,'missing','stale','extra','problem'),'beim Abgleichen gibt es etwas zu tun'],
+   ['missing','Fehlt',s=>anyK(s,'missing'),'ausgewählt, aber noch nicht auf dem Gerät'],
+   ['stale','Veraltet',s=>anyK(s,'stale'),'auf dem Gerät, aber veraltet (Profil, Quelle oder neue StarDex-Version) – wird beim Abgleichen ersetzt'],
+   ['extra','Wird entfernt',s=>anyK(s,'extra'),'abgewählt, aber noch auf dem Gerät'],
+   ['problem','Probleme',s=>anyK(s,'problem'),'letzte Übertragung fehlgeschlagen'],
+   ['wait','Unterwegs',s=>anyK(s,'wait'),'PS4: liegt in /data/pkg (mit dem GoldHEN-Paket-Installer installieren) bzw. wartet aufs Disc-Pack'],
+   ['usdbupd','USDB-Update',s=>!!s.usdb?.update,'neue Version bei USDB – auswählen und unten „USDB-Updates übernehmen“'],
    ['nopkg','Ohne PS4-Paket',s=>!s.pkg&&!s.only_console&&!s.new,'PS4-Paket bauen'],
    ['new','Neu',s=>s.new,'neue UltraStar-Songs, noch nicht umgewandelt'],
-   ['remove','Zum Entfernen',s=>s.dupe_state==='remove'&&onAny(s,'installed','yes'),'Dublette, als „entfernen“ markiert, noch auf einer Konsole'],
-   ['console','Nur auf Konsole',s=>!!s.only_console,'auf einer Konsole, aber nicht am PC – auf den PC holen']]);
+   ['remove','Dublette zum Entfernen',s=>s.dupe_state==='remove'&&onAny(s,'installed','yes'),'Dublette, als „entfernen“ markiert, noch auf einer Konsole – dort abwählen'],
+   ['console','Nur auf Konsole',s=>!!s.only_console,'auf einer Konsole, aber nicht am PC – auf den PC holen']];
 }
 function fmtOk(s,v){if(!v)return true;if(v==='chosen')return s.master_chosen;if(v==='other'||v==='stale')return Object.values(s.fmt||{}).some(f=>f.state===v);
   const[t,st]=v.split(':');const f=s.fmt?.[t];return !!f&&(st==='have'?['built','native'].includes(f.state):f.state===st)}
@@ -344,7 +440,7 @@ function filtered(){
     &&(!fs||(fs==='console'?s.only_console:fs==='new'?s.new:s.sources.includes(fs)))
     &&(!fe||s.editions.includes(fe))&&(!fc||s.on?.[fcid]===fst)&&useOk(s,$('#fuse').value)&&fmtOk(s,$('#ffmt').value));
 }
-function key(s){if(sortK==='plays')return s.user?.plays||0;if(sortK.startsWith('c:'))return s.on?.[sortK.slice(2)]||'';return sortK==='src'?(s.master||s.sources[0]||'z'):sortK==='fmt'?tgts().map(t=>['stale','other','buildable','none','built','native'].indexOf(s.fmt?.[t]?.state)).join(''):sortK==='mb'?(s.pkg?.mb??-1):sortK==='id'?s.id:sortK==='ed'?(s.editions[0]||'~'):(s[sortK]??'')}
+function key(s){if(sortK==='plays')return s.user?.plays||0;if(sortK.startsWith('c:')){const k=cellK(s,sortK.slice(2));return k?SY_ORDER.indexOf(k):99}return sortK==='src'?(s.master||s.sources[0]||'z'):sortK==='fmt'?tgts().map(t=>['stale','other','buildable','none','built','native'].indexOf(s.fmt?.[t]?.state)).join(''):sortK==='mb'?(s.pkg?.mb??-1):sortK==='id'?s.id:sortK==='ed'?(s.editions[0]||'~'):(s[sortK]??'')}
 const srcB=s=>s.sources.map(k=>`<span class="b src-${k} ${!s.master?'':k===s.master?'master':'dim'}" title="${k===s.master?'Master-Quelle'+(s.master_chosen?' (selbst gewählt)':' (automatisch)')+': daraus werden PS4, PS3 und MiSTer gebaut':'weitere Quelle'}">${SRC[k]||k}${k===s.master&&s.master_chosen?' ★':''}</span>`).sort((a,b)=>b.includes(' master')-a.includes(' master')).join('')||`<span class="b warn">nur auf ${esc((s.only_on||[s.only_console]).map(cname).join(', '))}</span>`;
 const favB=s=>{const f=s.user?.fav;if(!f)return'';const ids=Object.keys(f),all=conAct().length;
   return ` <span class="fav" title="Favorit auf ${esc(ids.map(cname).join(' + '))}">★<small>${all>1&&ids.length<all?esc(ids.map(cname).join('+')):''}</small></span>`};
@@ -363,7 +459,7 @@ function renderLib(){
   $('#cards').innerHTML=cs.map(([k,l,n,tip])=>`<span class="card ${card===k?'active':''}" data-card="${k}" title="${esc(tip||'')}">${esc(l)}<b>${n}</b></span>`).join('')
     +(card?'<span class="card clear" data-card="all">× Filter aufheben</span>':'');
   const rows=filtered().sort((a,b)=>{const x=key(a),y=key(b);return(typeof x==='number'?x-y:String(x).localeCompare(String(y),LOC()))*sortDir});
-  $('#count').textContent=`${rows.length} Songs`;
+  $('#count').textContent=`${rows.length} Songs`;renderChips();
   $('#rows').innerHTML=rows.map(s=>`<tr data-id="${s.id}" class="${sel.has(s.id)?'sel':''}">
 <td><input type="checkbox" ${sel.has(s.id)?'checked':''}></td><td>${covI(s)}</td>
 <td class="t">${esc(s.artist)}</td><td class="t">${esc(s.title)}${favB(s)}${flags(s)}${s.usdb?` <span class="mute" title="USDB: ${s.usdb.rating} Sterne, ${s.usdb.votes} Stimmen${s.usdb.songcheck?', geprüft':''}" style="font-size:12px">${stars(s.usdb.rating)}</span>`:''}</td>
@@ -371,18 +467,39 @@ function renderLib(){
 <td>${s.new?'–':s.id}${s.ps3_id&&s.ps3_id!==s.id?`<br><small class="mute">PS3 ${s.ps3_id}</small>`:''}</td>
 <td>${srcB(s)}</td>
 <td>${fmtB(s)}</td>
-<td>${playsB(s)}</td>${conRead().map(c=>`<td>${onB(s,c.id)}</td>`).join('')}</tr>`).join('');
+<td>${playsB(s)}</td>${conAct().map(c=>`<td class="dc">${cellB(s,c.id)}</td>`).join('')}</tr>`).join('');
+  document.querySelectorAll('[data-colall]').forEach(i=>{const ok=rows.filter(s=>cellOk(s,i.dataset.colall)),on=ok.filter(s=>s.cells[i.dataset.colall].want).length;
+    i.checked=!!ok.length&&on===ok.length;i.indeterminate=on>0&&on<ok.length});
+  renderDevs();
+  const box=$('#rows').closest('.box');box.classList.remove('scrollx');
+  if(box.querySelector('table').offsetWidth>box.clientWidth+1)box.classList.add('scrollx');
 }
 $('#rows').addEventListener('click',e=>{
   const tr=e.target.closest('tr');if(!tr)return;const id=+tr.dataset.id;
+  if(e.target.dataset.want){setWant(e.target.dataset.want,[id],e.target.checked);return}
+  if(e.target.closest('td.dc'))return;  // click next to the tick: no detail panel
   if(e.target.type==='checkbox'){e.target.checked?sel.add(id):sel.delete(id);tr.classList.toggle('sel',e.target.checked);updBar();return}
   detail(id);
 });
 $('#clear').onclick=()=>{sel.clear();if($('#all'))$('#all').checked=false;render()};
 // header checkbox: select/deselect all songs currently shown (header is rebuilt on every load -> delegated)
-$('#libhead').addEventListener('change',e=>{if(e.target.id!=='all')return;filtered().forEach(x=>{e.target.checked?sel.add(x.id):sel.delete(x.id)});render()});
-$('#libhead').addEventListener('click',e=>{const th=e.target.closest('th[data-k]');if(!th)return;const k=th.dataset.k;sortDir=sortK===k?-sortDir:1;sortK=k;render()});
+$('#libhead').addEventListener('change',e=>{const cid=e.target.dataset.colall;
+  if(cid){setWant(cid,filtered().filter(s=>cellOk(s,cid)).map(s=>s.id),e.target.checked);return}
+  if(e.target.id!=='all')return;filtered().forEach(x=>{e.target.checked?sel.add(x.id):sel.delete(x.id)});render()});
+$('#libhead').addEventListener('click',e=>{if(e.target.type==='checkbox')return;const th=e.target.closest('th[data-k]');if(!th)return;const k=th.dataset.k;sortDir=sortK===k?-sortDir:1;sortK=k;render()});
 ['#q','#fsrc','#fed','#fcon','#fuse','#ffmt'].forEach(s=>$(s).addEventListener('input',render));
+/* filter panel: the drop-downs live in one pop-up; active filters show as chips with × next to the search field */
+const FSEL=[['#fsrc','Quelle'],['#fed','Edition'],['#fcon','Konsole'],['#fuse','Songs'],['#ffmt','Fassungen']];
+function renderChips(){const on=FSEL.filter(([q])=>$(q).value);
+  $('#fnum').textContent=on.length||'';
+  $('#fchips').innerHTML=on.map(([q,l])=>{const el=$(q);return `<span class="fchip">${esc(el.options[el.selectedIndex]?.text||el.value)}<button data-fclr="${q}" aria-label="${esc(l)}-Filter entfernen" title="Filter entfernen">×</button></span>`}).join('')}
+function fpanel(open){$('#fpanel').hidden=!open;$('#fbtn').setAttribute('aria-expanded',open)}
+$('#fbtn').onclick=()=>fpanel($('#fpanel').hidden);
+$('#fclose').onclick=()=>fpanel(false);
+$('#freset').onclick=()=>{FSEL.forEach(([q])=>$(q).value='');render()};
+$('#fchips').addEventListener('click',e=>{const q=e.target.dataset.fclr;if(q){$(q).value='';render()}});
+document.addEventListener('click',e=>{if(!$('#fpanel').hidden&&!e.target.closest('.fwrap'))fpanel(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#fpanel').hidden)fpanel(false)});
 $('#cards').onclick=e=>{const c=e.target.closest('.card');if(!c)return;card=card===c.dataset.card||c.dataset.card==='all'?'':c.dataset.card;render()};
 
 /* ---------- Baustellen ---------- */
@@ -516,6 +633,7 @@ async function renderCons(){
         <dt>Größe</dt><dd>${c.disc.size!=null?Math.round(c.disc.size/2**20)+' MB':'–'}</dd><dt>Zuletzt</dt><dd>${c.disc.time?ago(c.disc.time):'noch nie'}</dd></dl>
         <p class="mute">Übertragen geht, sobald die PS4 erreichbar ist (SingStar muss nicht laufen); offene Änderungen werden dann automatisch übertragen. Danach SingStar neu starten.</p>
         <div class="row"><button data-dsetup="${c.id}">Disc-Lader einrichten (GoldHEN-Patch)</button><button data-dup="${c.id}">Disc-Pack jetzt übertragen</button></div>`:''}
+      ${c.replace?`<h3 class="lvl-warn">Aktualisierte Pakete</h3><p>${c.replace} Songs haben eine neue Fassung (z. B. USDB-Update) und sind auf der PS4 noch in der alten installiert. <b>Erst SingStar schließen</b>, dann ersetzen – danach SingStar wieder starten.</p><button class="primary" data-repl="${c.id}">Vorgemerkte ersetzen</button>`:''}
       <h3>Fehlermeldung beim Start</h3><p class="mute">SingStar zeigt beim Start „Ein Fehler ist aufgetreten (SU-41766-4)“ bzw. NW-31201-7 (PSN-Server abgeschaltet). Ein GoldHEN-Spielpatch blendet diese System-Fehlermeldungen aus; wirksam nach Neustart von SingStar.</p>
       <p><span>Status:</span> ${{on:'<span class="lvl-info">ausgeblendet (Patch an)</span>',off:'Meldung erscheint (Patch aus)',missing:'Meldung erscheint (Patch nicht eingetragen)'}[c.nodialog]||'<span class="mute">unbekannt – „Lesen“</span>'}</p>
       <div class="row">${c.nodialog==='on'?`<button data-nodlg="${c.id}" data-on="0">Meldung wieder anzeigen</button>`:`<button data-nodlg="${c.id}" data-on="1">Fehlermeldung beim Start ausblenden</button>`}</div>
@@ -528,6 +646,9 @@ async function renderCons(){
       +`<h3>Prüfen</h3><p class="mute">SingStar Fixer: prüft die Song-XMLs auf der PS3 (nur lesen, nichts wird geändert).</p><button data-fixer="${c.id}">PS3 prüfen</button>`)+'</div>').join('')
     ||'<p class="mute">Keine Konsole eingerichtet. In den Einstellungen PS3 oder PS4 hinzufügen.</p>';
   $('#conboxes').onclick=async e=>{
+    const rp=e.target.closest('[data-repl]');
+    if(rp){if(!await ask('<h3>Pakete ersetzen?</h3><p>SingStar auf der PS4 muss <b>geschlossen</b> sein, sonst kann das Spiel abstürzen. Danach SingStar wieder starten.</p>','Ersetzen'))return;
+      const r=await api('/api/ps4/replace_run',{method:'POST',body:{console:rp.dataset.repl}});r.ok?watch(r.job):$('#msg').textContent=r.error;load();return}
     const un=e.target.closest('[data-unl]');
     if(un){const c=conAll().find(x=>x.id===un.dataset.unl);const r=await api('/api/ps3/write',{method:'POST',body:{ids:c.unlisted,consoles:[c.id]}});r.ok?watch(r.job):$('#msg').textContent=r.error;return}
     const df=e.target.closest('[data-dfix]');
@@ -566,8 +687,10 @@ async function detail(id){
   const d=$('#detail');const row=data.songs.find(s=>s.id===id);
   const bb=busyStart();let r;try{r=await fetch('/api/song/'+id)}finally{busyEnd(bb)}
   if(!r.ok){d.innerHTML=`<button id="dclose" class="xclose" aria-label="Schließen" title="Schließen (Esc)"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2L12 12M12 2L2 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><h2>${esc(row?.title)}</h2><p class="mute">${esc(row?.artist)} · nur auf ${esc((row?.only_on||[row?.only_console]).map(cname).join(', '))} (ID ${row?.id}${row?.label?', '+esc(row.label):''}), nicht in der PC-Bibliothek.</p>
-    ${row?.only_console?'<button class="primary" id="dpull">Auf den PC holen</button>':''}`;
-    $('#dclose').onclick=closeDetail;const dp=$('#dpull');if(dp)dp.onclick=()=>pullSongs([row]);d.classList.add('show');return}
+    ${row?.only_console?'<button class="primary" id="dpull">Auf den PC holen</button>':''}
+    ${row?.ps3_id&&conOf('ps3').some(c=>row.on?.[c.id]==='yes')?'<button class="danger" id="dps3rm">Von PS3 entfernen</button>':''}`;
+    $('#dclose').onclick=closeDetail;const dp=$('#dpull');if(dp)dp.onclick=()=>pullSongs([row]);
+    const d3r=$('#dps3rm');if(d3r)d3r.onclick=()=>ps3Remove([row]);d.classList.add('show');return}
   const s=cur=await r.json();
   const us=s.sources.ultrastar,h=s.meta;
   const dl=[['PS4-ID / Label',s.id>0?`${s.id} / ${s.label}`:'noch keine'],['PS3-ID',s.ps3_id??'–']];
@@ -588,7 +711,7 @@ async function detail(id){
     ${row.user.best?`<dt>Bestwert</dt><dd>${row.user.best.toLocaleString(LOC())} Punkte · ${esc(row.user.best_player||'')} (${esc(cname(row.user.best_console))}, ${dateD(row.user.best_date)})</dd>`:''}</dl>
     ${s.charts?.length?`<table class="charts"><thead><tr><th>#</th><th>Spieler</th><th>Punkte</th><th>Konsole</th><th>Datum</th></tr></thead><tbody>${s.charts.slice(0,10).map((e,i)=>`<tr><td>${i+1}</td><td>${esc(e.player)}</td><td>${e.score.toLocaleString(LOC())}</td><td>${esc(cname(e.console))}</td><td>${dateD(e.date)}</td></tr>`).join('')}</tbody></table>`:''}`:''}
   ${s.usdb?`<h3>USDB</h3>${s.usdb.update?`<p class="lvl-warn"><b>Neue Version bei USDB</b> vom ${new Date(s.usdb.update.lastchange*1000).toLocaleString(LOC())} (deine Fassung: ${new Date(s.usdb.downloaded*1000).toLocaleDateString(LOC())}).
-    <button class="small primary" id="dupd">Neu von USDB laden + PS4-Paket neu bauen</button></p>`:''}<dl>
+    <button class="small primary" id="dupd">USDB-Update übernehmen (laden, bauen, auf den Geräten ersetzen)</button></p>`:''}<dl>
     <dt>Bewertung</dt><dd><b>${stars(s.usdb.rating)}</b> ${s.usdb.rating} (${s.usdb.votes} Stimmen) · ${s.usdb.views} Aufrufe</dd>
     <dt>Geprüft</dt><dd>${s.usdb.songcheck?'Songcheck ja':'kein Songcheck'} · goldene Noten ${s.usdb.golden?'ja':'nein'}</dd>
     <dt>Von</dt><dd>${esc(s.usdb.creator)} · ${esc(s.usdb.date)} · <a href="${esc(s.usdb.url)}" target="_blank" rel="noopener">auf USDB öffnen</a></dd>
@@ -606,6 +729,7 @@ async function detail(id){
     ${s.pkg&&inst4.length?'<button class="danger" id="drep">Auf PS4 ersetzen</button>':''}
     ${disc4.length?'<button class="danger" id="ddisc">Aus Disc-Pack entfernen</button>':''}
     ${row?.ps3src&&conOf('ps3').length?`<button id="dps3">${conOf('ps3').some(c=>row.on?.[c.id]==='yes')?'Auf PS3 ersetzen':'Auf PS3 übertragen'}</button>`:''}
+    ${row?.ps3_id&&conOf('ps3').some(c=>row.on?.[c.id]==='yes')?'<button class="danger" id="dps3rm">Von PS3 entfernen</button>':''}
     <button id="dwish" title="Für eine bessere Fassung auf die Wunschliste">Auf Wunschliste</button></div>
   <h3>Details</h3><dl>${dl.map(([a,b])=>`<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`;
   $('#dclose').onclick=closeDetail;d.classList.add('show');d.scrollTop=0;
@@ -618,10 +742,9 @@ async function detail(id){
   const rp=$('#drep');if(rp)rp.onclick=async()=>{
     if(!await ask(`<h3>Auf der PS4 ersetzen?</h3><p><b>SingStar muss geschlossen sein.</b> Das installierte Paket <code>${esc(s.label)}/ac.pkg</code> wird mit dem aktuellen Paket vom PC überschrieben (${s.pkg.mb} MB).</p>${targetBoxes(inst4)}`,'Ersetzen'))return;
     const r=await api(`/api/song/${s.id}/replace_ps4`,{method:'POST',body:{consoles:readTargets(inst4)}});r.ok?(r.jobs||[r.job]).forEach(watch):$('#msg').textContent=r.error};
-  const du=$('#dupd');if(du)du.onclick=async()=>{
-    if(!await ask(`<h3>Neue USDB-Fassung laden?</h3><p>Text, Audio, Video und Cover werden neu geladen, danach wird das PS4-Paket neu gebaut. Die bisherige .txt wird vorher gesichert (eigene GAP- oder Textänderungen gehen sonst verloren). Auf PS4/PS3 danach mit „ersetzen“ austauschen.</p>`,'Neu laden'))return;
-    const r=await api('/api/usdb/download',{method:'POST',body:{ids:[s.usdb.id],force:true,build:true,video:true}});r.ok?watch(r.job):$('#msg').textContent=r.error};
+  const du=$('#dupd');if(du)du.onclick=()=>usdbUpdate([row]);
   const d3=$('#dps3');if(d3)d3.onclick=()=>ps3Write([row]);
+  const d3r=$('#dps3rm');if(d3r)d3r.onclick=()=>ps3Remove([row]);
   const dd=$('#ddisc');if(dd)dd.onclick=async()=>{
     if(!await ask(`<h3>Aus dem Disc-Pack entfernen?</h3><p>${esc(s.artist)} – ${esc(s.title)}. Das Disc-Pack wird ohne diesen Song neu gebaut und übertragen (sofort, wenn die PS4 erreichbar ist, sonst sobald sie online ist). Danach SingStar neu starten.</p>${targetBoxes(disc4)}`,'Entfernen'))return;
     for(const cid of readTargets(disc4)){const r=await api('/api/ps4/discpack',{method:'POST',body:{console:cid,remove:[s.id]}});
@@ -675,20 +798,16 @@ function updBar(){
   const ss=data.songs.filter(s=>sel.has(s.id));const mb=ss.reduce((a,s)=>a+(s.pkg?.mb||0),0);
   const miss=ss.filter(s=>!s.pkg).length,have=ss.length-miss;
   $('#selinfo').textContent=`${ss.length} ausgewählt · ${have} mit Paket (${(mb/1024).toFixed(1)} GB)${miss?` · ${miss} ohne Paket`:''}`;
-  $('#build').textContent=miss?`${miss} PS4-Pakete bauen`:'Pakete neu bauen';$('#upload').disabled=!have;
+  $('#build').textContent=miss?`${miss} PS4-Pakete bauen`:'Pakete neu bauen';
   const oc=ss.filter(s=>s.only_console).length;$('#pullb').hidden=!oc;$('#pullb').textContent=`${oc} auf den PC holen`;
-  const p3=ss.filter(s=>s.ps3src).length;$('#ps3w').disabled=!p3;$('#ps3w').textContent=p3?`${p3} auf PS3 übertragen`:'Auf PS3 übertragen';
-  $('#ps3w').hidden=!conOf('ps3').length;$('#upload').hidden=!conOf('ps4').length;
-  const mi=ss.filter(s=>s.mister).length,mo=ss.filter(s=>conOf('mister').some(c=>s.on?.[c.id]==='yes')).length;
-  $('#misterb').hidden=!conOf('mister').length;$('#misterb').disabled=!mi;$('#misterb').textContent=mi?`${mi} auf MiSTer übertragen`:'Auf MiSTer übertragen';
-  $('#misterrm').hidden=!mo;$('#misterrm').textContent=`${mo} vom MiSTer entfernen`;
+  const uu=ss.filter(s=>s.usdb?.update).length;$('#usdbupd').hidden=!uu;$('#usdbupd').textContent=`${uu} USDB-Updates übernehmen`;
+  // bulk ticks: the marked songs onto / off a console (only changes the selection; "Abgleichen" does the work)
+  $('#bulk').innerHTML=ss.length?conAct().map(c=>`<span class="bulkc"><b>${esc(c.name)}</b><button class="small" data-badd="${esc(c.id)}" title="markierte Songs für ${esc(c.name)} anhaken">+ drauf</button><button class="small" data-brm="${esc(c.id)}" title="markierte Songs für ${esc(c.name)} abwählen">− runter</button></span>`).join(''):'';
   $('#selrow').hidden=!ss.length;
   $('#bar').classList.toggle('show',ss.length>0||$('#jobs').children.length>0);
 }
-$('#upload').onclick=()=>uploadSel();
-$('#ps3w').onclick=()=>ps3Write(data.songs.filter(s=>sel.has(s.id)));
-$('#misterb').onclick=()=>misterExport(data.songs.filter(s=>sel.has(s.id)));
-$('#misterrm').onclick=()=>misterRemove(data.songs.filter(s=>sel.has(s.id)));
+$('#bulk').addEventListener('click',e=>{const b=e.target.closest('[data-badd],[data-brm]');if(!b)return;
+  const cid=b.dataset.badd||b.dataset.brm;setWant(cid,data.songs.filter(s=>sel.has(s.id)&&cellOk(s,cid)).map(s=>s.id),!!b.dataset.badd)});
 const restartBox=tg=>`<p><label><input type="checkbox" id="mrestart" checked> danach StarCore neu starten (beendet einen laufenden Core; die Karaoke-App liest neue Songs nur beim Start)</label></p>`;
 async function misterExport(ss){
   const tg=conOf('mister');if(!tg.length){$('#msg').textContent='Kein MiSTer eingerichtet (Einstellungen).';return}
@@ -706,6 +825,26 @@ async function misterRemove(ss){
   if(!await ask(`<h3>${on.length} Songs vom MiSTer löschen?</h3><p>Die Song-Ordner werden auf dem MiSTer gelöscht. Am PC bleibt alles erhalten.</p><pre class="log">${esc(on.map(s=>s.artist+' – '+s.title).join('\n'))}</pre>`+targetBoxes(tg)+restartBox(tg),'Löschen'))return;
   const r=await api('/api/mister/remove',{method:'POST',body:{ids:on.map(s=>s.id),consoles:readTargets(tg),restart:!!$('#mrestart')?.checked}});
   if(!r.ok){$('#msg').textContent=r.error;return}(r.jobs||[r.job]).forEach(watch)}
+async function usdbUpdate(ss){
+  ss=ss.filter(s=>s.usdb?.update);if(!ss.length)return;
+  const tg=conAct().filter(c=>ss.some(s=>['installed','disc','yes'].includes(s.on?.[c.id])));
+  const where=c=>c.type==='ps4'?(c.disc?'Disc-Pack wird neu gebaut':'Pakete zum Ersetzen vorgemerkt (SingStar muss dafür geschlossen sein)'):(c.online?'wird gleich ersetzt':'vorgemerkt, weil offline');
+  if(!await ask(`<h3>${ss.length===1?'Ein USDB-Update':ss.length+' USDB-Updates'} übernehmen?</h3><p>Text, Audio, Video und Cover werden neu von USDB geladen (die bisherige .txt wird vorher gesichert), danach wird neu gebaut und auf den Geräten ersetzt, auf denen der Song schon ist:</p>
+    <ul>${tg.map(c=>`<li><b>${esc(c.name)}</b>: ${where(c)}</li>`).join('')||'<li>auf keinem Gerät – nur am PC</li>'}</ul>
+    <pre class="log">${esc(ss.map(s=>s.artist+' – '+s.title).join('\n'))}</pre>`+targetBoxes(tg),'Übernehmen'))return;
+  const r=await api('/api/usdb/update',{method:'POST',body:{ids:ss.map(s=>s.usdb.id),consoles:readTargets(tg)}});
+  r.ok?watch(r.job):$('#msg').textContent=r.error}
+$('#usdbupd').onclick=()=>usdbUpdate(data.songs.filter(s=>sel.has(s.id)));
+async function ps3Remove(ss){
+  const tg=conOf('ps3'),on=ss.filter(s=>s.ps3_id&&tg.some(c=>s.on?.[c.id]==='yes'));if(!on.length)return;
+  const lost=on.filter(s=>s.only_console);
+  if(!await ask(`<h3>${on.length===1?'Einen Song':on.length+' Songs'} von der PS3 löschen?</h3><p>Zuerst werden die Songlisten angepasst (vorher gesichert), dann Song-Ordner und Cover auf der PS3 gelöscht. Am PC bleibt alles erhalten – die Songs lassen sich später wieder übertragen. Highscores bleiben in SingStar gespeichert. <b>SingStar danach neu starten.</b></p>`
+    +(lost.length?`<p class="lvl-error"><b>${lost.length} davon gibt es nur auf der PS3, nicht am PC</b> – sie wären danach ganz weg. Vorher „Auf den PC holen“, wenn du sie behalten willst.</p>`:'')
+    +`<pre class="log">${esc(on.map(s=>s.artist+' – '+s.title+(s.only_console?'  (nur auf der PS3)':'')).join('\n'))}</pre>`+targetBoxes(tg.filter(c=>on.some(s=>s.on?.[c.id]==='yes'))),'Löschen'))return;
+  for(const cid of readTargets(tg)){
+    const ids=on.filter(s=>s.on?.[cid]==='yes').map(s=>s.ps3_id);if(!ids.length)continue;
+    const r=await api('/api/ps3/remove',{method:'POST',body:{console:cid,ps3_ids:ids}});
+    r.ok?watch(r.job):$('#msg').textContent=r.error}}
 $('#pullb').onclick=()=>pullSongs(data.songs.filter(s=>sel.has(s.id)&&s.only_console));
 async function pullSongs(ss){
   const typ=s=>conAll().find(c=>c.id===s.only_console)?.type;
@@ -787,7 +926,7 @@ $('#conshead').addEventListener('click',async e=>{
   if(!j.ok)$('#msg').textContent=`${cname(c)} nicht erreichbar: ${j.error}`;
   b.disabled=false;b.textContent='Lesen';load();
 });
-$('#rescan').onclick=async()=>{$('#rescan').disabled=true;$('#rescan').textContent='liest …';await api('/api/rescan/pc?editions=1',{method:'POST'});$('#rescan').disabled=false;$('#rescan').textContent='PC neu einlesen';load()};
+$('#rescan').onclick=async()=>{const l=$('#rescan .lbl');$('#rescan').disabled=true;l.textContent='liest …';await api('/api/rescan/pc?editions=1',{method:'POST'});$('#rescan').disabled=false;l.textContent='PC neu einlesen';load()};
 const settings=$('#settings');
 let setCons=[];
 function renderSetCons(){
@@ -853,7 +992,7 @@ $('#ssave').onclick=async()=>{readSetCons();const r=await api('/api/settings',{m
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDetail()});
 let lastStatus='';
 setInterval(async()=>{const d=await api('/api/status',{timeout:8000});if(d.ok===false)return;
-  const k=JSON.stringify([d.online,d.times,d.built,d.user]);if(lastStatus&&k!==lastStatus)load();lastStatus=k},5000);
+  const k=JSON.stringify([d.online,d.times,d.built,d.user]);if(lastStatus&&k!==lastStatus)await load();lastStatus=k;askOnConnect(d.online)},5000);
 const hdr=document.querySelector('header');
 startI18n();
 api('/api/settings').then(st=>{if(st.lang&&st.lang!==LANG){try{localStorage.setItem('ssm-lang',st.lang)}catch(e){}location.reload()}});

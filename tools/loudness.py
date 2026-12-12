@@ -18,6 +18,13 @@ from pathlib import Path
 
 LIMIT_DB = 3.0   # at most this much of the gain may go into peak limiting
 
+# Revision of the loudness matching. Raise it (and add a note) whenever a change makes the sound of new builds
+# different: the Song-Manager writes it into every build.json and shows versions built with an older revision as
+# outdated (↻), so "Abgleichen" rebuilds them – for every user, after updating StarDex.
+REV = 2
+NOTES = {2: "Lautstärke-Angleichung ohne Pumpen (Dezember 2026): leise Songs mit großer Dynamik wurden vorher "
+            "laufend lauter und leiser geregelt"}
+
 
 def measure(audio: Path) -> tuple[float, float]:
     """(integrated loudness in LUFS, true peak in dBTP) of the first audio stream."""

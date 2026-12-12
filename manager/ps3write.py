@@ -148,6 +148,68 @@ def check_lists(old: dict[str, str], new: dict[str, str], entries: list[dict]) -
         raise RuntimeError("Songliste nach dem Einfügen unplausibel – nichts hochgeladen")
 
 
+# ---------------------------------------------------------------- remove songs from the PS3
+def _drop(text: str, pattern: str) -> str:
+    return re.sub(pattern, "", text, flags=re.S)
+
+
+def remove_from_lists(lists: dict[str, str], pids: set[int]) -> tuple[dict[str, str], list[str]]:
+    """Take songs out of the four song lists. -> (new lists, texture names no other cover uses any more).
+      songs     - <SONG ID=…> blocks
+      acts      - the song's <ACT>, only if no remaining song is performed by it
+      covers    - <TPAGE_BIT NAME="cover_<id>">
+      songlists - every SONG_REF of the song; a medley that contained it is dropped as a whole (fewer songs than
+                  SingStar built it with); DefaultSong gets the first remaining Carousel song if it was one of them"""
+    songs, acts, covers, sl = (lists[n] for n in LISTS)
+    act_ids = set()
+    for pid in pids:
+        for m in re.finditer(r'<SONG ID="%d"[^>]*>.*?</SONG>' % pid, songs, re.S):
+            act_ids |= set(re.findall(r'<ACT ID="(\d+)"', m.group(0)))
+        songs = _drop(songs, r'[ \t]*<SONG ID="%d"[^>]*>.*?</SONG>[ \t]*\r?\n' % pid)
+    for aid in act_ids:
+        if f'<ACT ID="{aid}"' not in songs:
+            acts = _drop(acts, r'[ \t]*<ACT ID="%s">.*?</ACT>[ \t]*\r?\n' % aid)
+    textures = set()
+    for pid in pids:
+        textures |= set(re.findall(r'<TPAGE_BIT NAME="cover_%d"[^>]*TEXTURE="([^"]+)"' % pid, covers))
+        covers = _drop(covers, r'[ \t]*<TPAGE_BIT NAME="cover_%d"[^>]*/>[ \t]*\r?\n' % pid)
+    textures = sorted(t for t in textures if f'TEXTURE="{t}"' not in covers)
+    for m in reversed(list(re.finditer(r'[ \t]*<SUBSET Name="Medley [^"]*"[^>]*>(?:(?!<SUBSET).)*?</SUBSET>[ \t]*\r?\n',
+                                       sl, re.S))):
+        if any(f'<SONG_REF ID="{pid}">' in m.group(0) for pid in pids):
+            sl = sl[:m.start()] + sl[m.end():]
+    for pid in pids:
+        sl = _drop(sl, r'[ \t]*<SONG_REF ID="%d"></SONG_REF>[ \t]*\r?\n' % pid)
+    d = re.search(r'(<SUBSET Name="DefaultSong">\s*<Name_Legacy>[^<]*</Name_Legacy>)(\s*)</SUBSET>', sl)
+    if d:  # default song removed: take the first song still in the Carousel
+        car = re.search(r'<SUBSET Name="Carousel">.*?<SONG_REF ID="(\d+)">', sl, re.S)
+        if car:
+            ind = re.search(r'\n([ \t]*)<Name_Legacy>', sl[:d.end()][d.start():]) or None
+            nl = _nl(sl)
+            pad = ind.group(1) if ind else "      "
+            sl = sl[:d.start()] + d.group(1) + f'{nl}{pad}<SONG_REF ID="{car.group(1)}"></SONG_REF>' + d.group(2) \
+                + "</SUBSET>" + sl[d.end():]
+    return dict(zip(LISTS, (songs, acts, covers, sl))), textures
+
+
+def check_removed(old: dict[str, str], new: dict[str, str], pids: set[int]) -> None:
+    for n in LISTS:
+        ET.fromstring(new[n].encode("utf-8"))  # must stay valid XML
+    before = set(re.findall(r'<SONG ID="(\d+)"', old["songs_4_0.xml"]))
+    after = re.findall(r'<SONG ID="(\d+)"', new["songs_4_0.xml"])
+    if set(after) != before - {str(p) for p in pids} or len(after) != len(set(after)):
+        raise RuntimeError("Songliste nach dem Entfernen unplausibel – nichts geändert")
+    left = {p for p in pids if f'<SONG_REF ID="{p}">' in new["songlists_4.xml"]
+            or f'NAME="cover_{p}"' in new["covers.xml"]}
+    if left:
+        raise RuntimeError(f"Verweise auf {sorted(left)} noch in den Listen – nichts geändert")
+    for ref in set(re.findall(r'<SONG_REF ID="(\d+)">', new["songlists_4.xml"])) - set(after):
+        if ref in {str(p) for p in pids}:
+            raise RuntimeError("Songliste verweist noch auf entfernte Songs – nichts geändert")
+    if re.search(r'<SUBSET Name="DefaultSong">\s*<Name_Legacy>[^<]*</Name_Legacy>\s*</SUBSET>', new["songlists_4.xml"]):
+        raise RuntimeError("Kein Standard-Song mehr übrig – nichts geändert")
+
+
 _locks: dict = {}
 
 
@@ -323,6 +385,97 @@ class PS3WriteJob(consoles.Job):
             self.done.append(f"{cname}: {e['ps3_id']} {e['artist']} – {e['title']}")
         store.log("ps3-write", f"{len(entries)} Songs auf {cname} übertragen (SingStar neu starten)",
                   songs=[e["ps3_id"] for e in entries], console=cid)
+
+    def state(self) -> dict:
+        st = super().state()
+        st["unit"] = "Schritte"
+        return st
+
+
+class PS3RemoveJob(consoles.Job):
+    """Remove songs from a PS3: first the song lists (backed up, checked, uploaded and read back), so SingStar never
+    lists a song without files; then the song folders and covers. SingStar must be restarted. Highscores stay in
+    SingStar's own save data (by song id) and are there again if the song comes back."""
+
+    def __init__(self, cfg: dict, cid: str, songs: list[dict]):
+        n = len(songs)
+        super().__init__(f"{n} Songs von {consoles.name(cfg, cid)} entfernen" if n > 1
+                         else f"{songs[0]['artist']} – {songs[0]['title']} von {consoles.name(cfg, cid)} entfernen")
+        self.cfg, self.cid, self.songs = cfg, cid, songs  # songs: {ps3_id, artist, title}
+        self.cids = [cid]
+        self.total = n + 1
+        self.after = None
+
+    def run(self):
+        lk = _console_lock(self.cid)
+        if not lk.acquire(blocking=False):
+            self.current = "wartet auf die laufende Übertragung zu dieser PS3 …"
+            lk.acquire()
+        cname = consoles.name(self.cfg, self.cid)
+        ftp = consoles.RetryFtp(consoles.get(self.cfg, self.cid), timeout=60)
+        ftp.on_wait = lambda t: setattr(self, "current", t)
+        pids = {int(s["ps3_id"]) for s in self.songs}
+        try:
+            self.current = f"{cname}: Songlisten anpassen"
+            old = {n: ftp.do(lambda f, n=n: consoles.retr(f, f"{EXPORT}/{n}")).decode("utf-8") for n in LISTS}
+            for n in LISTS:
+                consoles.backup(self.cid, n, old[n].encode("utf-8"))
+            new, textures = remove_from_lists(old, pids)
+            check_removed(old, new, pids)
+            for n in LISTS:
+                if new[n] != old[n]:
+                    PS3WriteJob._stor(ftp, f"{EXPORT}/{n}", data=new[n].encode("utf-8"))
+                    if ftp.do(lambda f, n=n: consoles.retr(f, f"{EXPORT}/{n}")) != new[n].encode("utf-8"):
+                        raise RuntimeError(f"{n}: Kontrolle nach dem Hochladen fehlgeschlagen")
+            self.done_bytes += 1
+            self.log.append(f"{cname}: Songlisten ohne {len(pids)} Songs hochgeladen")
+            for s in self.songs:  # files: the lists no longer name them, a leftover only costs space
+                if self.cancelled:
+                    break
+                pid = int(s["ps3_id"])
+                self.current = f"{cname}: {s['artist']} – {s['title']} löschen"
+                try:
+                    self._rmdir(ftp, f"{EXPORT}/{pid}")
+                    self.done.append(f"{cname}: {pid} {s['artist']} – {s['title']}")
+                except Exception as e:  # noqa: BLE001
+                    self.errors.append(f"{s['artist']} – {s['title']}: Ordner nicht gelöscht ({e})")
+                self.done_bytes += 1
+            for t in textures:
+                try:
+                    ftp.do(lambda f, t=t: f.delete(f"{EXPORT}/textures/{t}.jpg"))
+                except consoles.ftplib.error_perm:
+                    pass  # no such file
+        finally:
+            ftp.close()
+            lk.release()
+        written = store.load("ps3_written", {})
+        for pid in pids:
+            w = written.get(str(pid))
+            if w and self.cid in w.get("consoles", []):
+                w["consoles"].remove(self.cid)
+                if not w["consoles"]:
+                    written.pop(str(pid))
+        store.save("ps3_written", written)
+        store.log("ps3-remove", f"{len(pids)} Songs von {cname} entfernt (SingStar neu starten)",
+                  songs=sorted(pids), console=self.cid)
+        try:
+            consoles.scan_ps3(self.cfg, self.cid)
+        except Exception:  # noqa: BLE001
+            pass
+        if self.after:
+            self.after()
+
+    @staticmethod
+    def _rmdir(ftp, path: str):
+        try:
+            files = ftp.do(lambda f: consoles.names(f, path))
+        except consoles.ftplib.error_perm:
+            return  # folder not there
+        for n in files:
+            if n in (".", ".."):
+                continue
+            ftp.do(lambda f, n=n: f.delete(f"{path}/{n}"))
+        ftp.do(lambda f: f.rmd(path))
 
     def state(self) -> dict:
         st = super().state()

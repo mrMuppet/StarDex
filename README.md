@@ -29,7 +29,10 @@ Dazu kommt der **MiSTer** mit dem Karaoke-Core StarCore: UltraStar-Songs werden 
 (MPEG-1-Video 640×360, Audio nur wenn nötig) und per FTP übertragen.
 
 Der **Song-Manager** (`manager/`, Web-App) verwaltet alle Konsolen gleichzeitig: Bibliothek, Problemliste,
-Disc-Import, USDB-Wunschliste, Bauen und Übertragen. Details in [manager/README.md](manager/README.md).
+Disc-Import, USDB-Wunschliste, Bauen und Übertragen. Je Song hakst du an, auf welches Gerät er soll; **„Abgleichen“**
+zeigt vorher, was hinzukommt, ersetzt oder entfernt wird, und erledigt den Rest. Fassungen, die mit älteren
+Einstellungen oder einer älteren StarDex-Version gebaut wurden, erscheinen als veraltet und werden dabei neu gebaut.
+Details in [manager/README.md](manager/README.md).
 
 ### Wie die Konvertierung aufgebaut ist
 
@@ -44,9 +47,13 @@ Eigene Songs in der Songliste von SingStar auf der PS4:
 
 ![SingStar PS4 mit eigenen Songs](docs/screenshots/ps4-songliste.png)
 
-Song-Manager – Bibliothek mit allen Quellen und dem Status je Konsole:
+Song-Manager – Bibliothek mit Gerätekarten, Auswahl je Gerät (Häkchen und Zustand) und Abgleichen:
 
 ![Song-Manager: Bibliothek](docs/screenshots/manager-bibliothek.png)
+
+| Abgleich-Vorschau: hinzufügen, ersetzen, entfernen |
+|---|
+| ![Abgleich-Vorschau](docs/screenshots/manager-abgleich.png) |
 
 | Song-Details mit Vorschau und Timing | Baustellen (automatische Problemliste) |
 |---|---|

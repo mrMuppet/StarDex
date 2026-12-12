@@ -451,6 +451,45 @@ class ReplaceJob(Job):
                              f"({self.song['label']})", console=self.cid)
 
 
+class ReplaceAllJob(Job):
+    """Overwrite several installed packs one after the other (e.g. after USDB updates). SingStar must be closed.
+    on_done(sid): called for each replaced song (takes it off the "to replace" list)."""
+
+    def __init__(self, cfg: dict, songs: list[dict], cid: str = "ps4"):
+        super().__init__(f"{len(songs)} Pakete auf {name(cfg, cid)} ersetzen")
+        self.cfg, self.songs, self.cid = cfg, songs, cid
+        self.total = sum(os.path.getsize(s["pkg"]["file"]) for s in songs)
+        self.on_done = None
+        self.after = None
+
+    def run(self):
+        f = connect(get(self.cfg, self.cid), timeout=60)
+        try:
+            for s in self.songs:
+                if self.cancelled:
+                    break
+                target = f"{PS4_ADDCONT}/{s['label']}/ac.pkg"
+                self.current = f"{s['artist']} – {s['title']}"
+                size = os.path.getsize(s["pkg"]["file"])
+                try:
+                    with open(s["pkg"]["file"], "rb") as fh:
+                        f.storbinary(f"STOR {target}", fh, blocksize=1 << 20,
+                                     callback=lambda b: setattr(self, "done_bytes", self.done_bytes + len(b)))
+                    if f.size(target) != size:
+                        raise RuntimeError("Größe nach dem Hochladen stimmt nicht")
+                    self.done.append(f"{s['artist']} – {s['title']}")
+                    if self.on_done:
+                        self.on_done(s["id"])
+                except ftplib.error_perm as e:
+                    self.errors.append(f"{s['artist']} – {s['title']}: {e}")
+        finally:
+            f.close()
+        store.log("replace", f"{name(self.cfg, self.cid)}: {len(self.done)} Pakete ersetzt (SingStar neu starten)",
+                  console=self.cid, songs=[s["id"] for s in self.songs][:200])
+        if self.after:
+            self.after()
+
+
 def delete_pending(cfg: dict, pkg_names: list[str], cid: str = "ps4") -> list[str]:
     """Delete packages from PS4 /data/pkg (only names that exist there)."""
     f = connect(get(cfg, cid))

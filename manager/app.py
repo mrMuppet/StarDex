@@ -45,6 +45,7 @@ import ps3write
 import sources
 import storage
 import store
+import sync
 import usdb
 import userdata
 import usdbdl
@@ -146,6 +147,8 @@ def merged() -> list[dict]:
         row["user"] = user.get(s["id"])
         u = s.get("usdb")
         row["usdb"] = {k: u.get(k) for k in ("id", "rating", "votes", "songcheck", "golden")} if u else None
+        if u and u.get("update"):
+            row["usdb"]["update"] = True
         on = {}
         for cid, inst, pend in ps4s:
             on[cid] = ("installed" if s["id"] in inst
@@ -203,7 +206,38 @@ def merged() -> list[dict]:
         r["only_on"] = [cid for cid, st in r["on"].items() if st in ("installed", "yes")] or r["only_on"]
         r["only_console"] = r["only_on"][0]
         out.append(r)
+    add_cells(out, cons)
     return out
+
+
+def add_cells(rows: list[dict], cons: list[tuple[dict, dict]]):
+    """row["cells"] = {console id: {want, k, have, can, keep, why}}: the tick "should be on this console" and the
+    state it gives (manager/sync.py), for every enabled console. A console not read yet counts as empty: songs can
+    be ticked for it before its first read (sync.ensure then adds what is on it)."""
+    read = [c["id"] for c, _ in cons]
+    active = consoles.active(cfg)
+    types = {c["id"]: c["type"] for c in active}
+    sync.ensure(rows, read)
+    sel = sync.load()["want"]
+    want = {cid: set(sel.get(cid, [])) for cid in types}
+    repl = store.load("ps4_replace", {})
+    for r in rows:
+        cells = {}
+        for cid in types:
+            on = (r.get("on") or {}).get(cid)
+            if on is None and cid not in read and not r.get("only_console") and (types[cid] != "ps3" or r.get("ps3_id")):
+                on = "no"  # unread console: nothing known on it yet
+            if on is None:
+                continue
+            if r.get("new"):
+                c = {"have": "", "can": False, "keep": "na",
+                     "why": "noch nicht umgewandelt – bekommt erst beim Bau des PS4-Pakets eine Song-ID"}
+            else:
+                c = sync.cell(on, (r.get("fmt") or {}).get(types[cid]), r["id"] in repl.get(cid, []))
+            c["want"] = r["id"] in want[cid]
+            c["k"] = sync.state(c, c["want"])
+            cells[cid] = c
+        r["cells"] = cells
 
 
 @app.get("/")
@@ -220,19 +254,37 @@ def i18n_js():
     return r
 
 
+def profile_text(c: dict) -> str:
+    """How the versions for this console are built (settings → Fassungen), one line for the device card."""
+    v = versions.get()[c["type"]]
+    loud = "Lautheit unverändert" if v["loudness"] is None else f"{v['loudness']:g} LUFS".replace("-", "−")
+    adrs = {"full": "Stimmreduzierung an", "nodemucs": "Stimmreduzierung nur PS2", "off": "Stimmreduzierung aus"}[
+        store.load("settings", {}).get("adrs", "full")]
+    if c["type"] == "ps4":
+        video = "bis 1080p" if v["video"] == "1080" else "720p"
+        disc = " · Disc-Pack verkleinert" if c.get("install") == "disc" and v.get("disc_crf") else ""
+        return f"{loud} · {video} · {adrs}{disc}"
+    if c["type"] == "ps3":
+        return f"{loud} · höchstens 720p · {adrs}"
+    return f"{loud} · 640×360 MPEG-1"
+
+
 def consoles_info() -> list[dict]:
     """All configured consoles with their last scan (for the header, the consoles tab and the settings)."""
     out = []
+    ask = sync.load()["ask"]
     for c in consoles.all_consoles(cfg):
         cid, d = c["id"], consoles.load(c["id"])
         x = {"id": cid, "type": c["type"], "name": c["name"], "host": c["host"], "port": c["port"],
              "enabled": c.get("enabled", True), "online": consoles.online.get(cid, False),
              "user_time": userdata.load(cid)["time"], "time": None,
-             "queued": len(store.load("deploy_pending", {}).get(cid, []))}
+             "queued": len(store.load("deploy_pending", {}).get(cid, [])),
+             "ask": ask.get(cid, True), "profile": profile_text(c)}
         if c["type"] == "mister":
             x.update(user=c.get("user", "root"), root=mister.root(c), pass_set=bool(mister.password(cid)))
         if c["type"] == "ps4":
             x["install"] = c.get("install", "pkg")
+            x["replace"] = len(store.load("ps4_replace", {}).get(cid, []))
             if x["install"] == "disc":
                 st = discpack.state(cid)
                 x["disc"] = {"songs": len(st["songs"]), "uploaded": len(st["uploaded"]), "time": st["time"],
@@ -463,17 +515,59 @@ def best_source(s: dict, want: str | None = None) -> str | None:
     return sources.ps4_build(s, want)
 
 
-def start_build(items: list, title: str | None = None, targets: list[str] | None = None) -> consoles.BuildJob:
-    """targets: console ids the new songs go to once their packages are built (see deploy)."""
+def start_build(items: list, title: str | None = None, targets: list[str] | None = None,
+                rollout_to: list[str] | None = None) -> consoles.BuildJob:
+    """targets: console ids the new songs go to once their packages are built (see deploy).
+    rollout_to: console ids where the songs are already and get replaced by the new version (see rollout)."""
     job = consoles.BuildJob(cfg, items, title)
 
     def after():
         reload_pc()
         if targets:
             job.nexts = deploy([s["id"] for s, _ in items], targets, job.title)
-            job.next = job.nexts[0] if job.nexts else None
+        if rollout_to:
+            job.nexts = rollout([s["id"] for s, _ in items], rollout_to, job.title)
+        if getattr(job, "nexts", None):
+            job.next = job.nexts[0]
     job.after = after
     return job.start()
+
+
+def rollout(ids: list[int], cids: list[str], why: str = "") -> list[int]:
+    """Replace songs that changed (e.g. new USDB version, freshly built) on the consoles that have them:
+    PS3 / MiSTer: transfer again (now if online, else noted, see deploy); PS4 with disc pack: the pack is built again
+    on the next sync; PS4 with PKG: noted in ps4_replace, replaced on request (SingStar must be closed for that)."""
+    ss, jobs = songs(), []
+    repl = store.load("ps4_replace", {})
+    for cid in cids:
+        try:
+            c = consoles.get(cfg, cid)
+        except KeyError:
+            continue
+        d = consoles.load(cid) or {}
+        if c["type"] == "ps4" and c.get("install") == "disc":
+            st = discpack.state(cid)
+            keep = [i for i in st["uploaded"] if i not in ids]
+            if len(keep) != len(st["uploaded"]):
+                n = len(st["uploaded"]) - len(keep)
+                st["uploaded"] = keep
+                discpack.save_state(cid, st)
+                store.log("deploy", f"{c['name']}: {n} aktualisierte Songs – Disc-Pack wird neu gebaut ({why})", console=cid)
+        elif c["type"] == "ps4":
+            inst = [i for i in ids if i in ss and ss[i]["pkg"] and str(i) in d.get("installed", {})]
+            if inst:
+                repl[cid] = list(dict.fromkeys(repl.get(cid, []) + inst))
+                store.log("deploy", f"{c['name']}: {len(inst)} aktualisierte Pakete zum Ersetzen vorgemerkt ({why}) – "
+                                    "SingStar schließen, dann „Konsolen & Verlauf“ → „Vorgemerkte ersetzen“", console=cid)
+        elif c["type"] == "ps3":
+            on = [i for i in ids if i in ss and ss[i].get("ps3_id") in set(d.get("dirs", []))]
+            jobs += deploy(on, [cid], why) if on else []
+        elif c["type"] == "mister":
+            have = set(d.get("folders", []))
+            on = [i for i in ids if i in ss and mister.folder_name(ss[i]) in have]
+            jobs += deploy(on, [cid], why) if on else []
+    store.save("ps4_replace", repl)
+    return jobs
 
 
 def start_deploy(cid: str, ids: list[int]) -> int | None:
@@ -564,6 +658,159 @@ def api_deploy_run():
         return jsonify(ok=False, error="Für diese Konsole läuft schon ein Auftrag"), 409
     store.save("deploy_pending", pend)
     return jsonify(ok=True, job=start_deploy(cid, ids))
+
+
+@app.post("/api/sync/want")
+def api_sync_want():
+    """Tick or untick songs for one console: {"console", "ids": [...], "on": bool}. Changes only the selection."""
+    b = request.get_json(force=True)
+    cid = b.get("console")
+    if cid not in console_ids():
+        abort(404)
+    ids = [int(i) for i in b.get("ids", []) if isinstance(i, int) or str(i).isdigit()]
+    return jsonify(ok=True, count=sync.set_want(cid, [i for i in ids if i > 0], bool(b.get("on"))))
+
+
+@app.post("/api/sync/ask")
+def api_sync_ask():
+    """Ask whether to sync when the console comes online: {"console", "on": bool}."""
+    b = request.get_json(force=True)
+    if b.get("console") not in console_ids():
+        abort(404)
+    sync.set_ask(b["console"], bool(b.get("on")))
+    return jsonify(ok=True)
+
+
+def sync_plan(cid: str, rows: list[dict] | None = None) -> dict[str, list[dict]]:
+    """Rows to add (also: last transfer failed), replace (outdated) and remove (unticked, still there)."""
+    out = {"add": [], "replace": [], "remove": []}
+    for r in rows if rows is not None else merged():
+        k = (r.get("cells") or {}).get(cid, {}).get("k")
+        if k in ("missing", "problem"):
+            out["add"].append(r)
+        elif k == "stale":
+            out["replace"].append(r)
+        elif k == "extra":
+            out["remove"].append(r)
+    return out
+
+
+def chain(first: consoles.Job, second: consoles.Job):
+    """Start second once first has finished (also after an error), shown in the UI as its next job."""
+    first.next = second.id
+
+    def go():
+        while not first.finished:
+            time.sleep(1)
+        second.start()
+    threading.Thread(target=go, daemon=True).start()
+
+
+def sync_console(cid: str, remove: bool, rows: list[dict]) -> tuple[list[int], list[str]]:
+    """Bring one console to the ticked state with the existing jobs. Returns (job ids, notes for the user)."""
+    c, ss = consoles.get(cfg, cid), songs()
+    name, kind = c["name"], c["type"]
+    p = sync_plan(cid, rows)
+    add = [r for r in p["add"] if r["id"] in ss]
+    rep = [r for r in p["replace"] if r["id"] in ss]
+    rem = p["remove"] if remove else []
+    if not (add or rep or rem):
+        return [], []
+    if deploy_busy(cid):
+        return [], [f"{name}: es läuft schon ein Auftrag – danach noch einmal abgleichen"]
+    store.log("sync", f"{name}: Abgleichen – {len(add)} hinzufügen, {len(rep)} ersetzen, {len(rem)} entfernen",
+              console=cid)
+    jobs, notes = [], []
+    if kind == "ps4":
+        built = lambda rs: [(ss[r["id"]], src) for r in rs if (src := best_source(ss[r["id"]]))]  # noqa: E731
+        nopkg = built([r for r in add if not ss[r["id"]]["pkg"]])
+        ready = [r["id"] for r in add if ss[r["id"]]["pkg"]]
+        outdated = built([r for r in rep if (r.get("fmt") or {}).get("ps4", {}).get("state") in ("stale", "other")])
+        noted = [r["id"] for r in rep if r["id"] in store.load("ps4_replace", {}).get(cid, [])]
+        if c.get("install") == "disc":
+            st = discpack.state(cid)
+            gone = {r["id"] for r in rem}
+            st["songs"] = [i for i in st["songs"] if i not in gone] + [i for i in ready if i not in st["songs"]]
+            discpack.save_state(cid, st)
+        else:
+            if ready:
+                jobs += deploy(ready, [cid], "Abgleichen")
+            if noted:
+                if consoles.online.get(cid):
+                    job = consoles.ReplaceAllJob(cfg, [ss[i] for i in noted if ss[i]["pkg"]], cid)
+
+                    def done(sid, cid=cid):
+                        rp = store.load("ps4_replace", {})
+                        rp[cid] = [i for i in rp.get(cid, []) if i != sid]
+                        if not rp[cid]:
+                            rp.pop(cid)
+                        store.save("ps4_replace", rp)
+                    job.on_done, job.after = done, reload_pc
+                    jobs.append(job.start().id)
+                else:
+                    notes.append(f"{name} ist offline: {len(noted)} Pakete werden beim nächsten Abgleichen ersetzt")
+            pend = [r["pkg"]["name"] for r in rem if (r.get("on") or {}).get(cid) == "pending" and r.get("pkg")]
+            if pend:
+                try:
+                    consoles.delete_pending(cfg, pend, cid)
+                    consoles.scan(cfg, cid)
+                except Exception as e:  # noqa: BLE001
+                    notes.append(f"{name}: Pakete in /data/pkg nicht gelöscht: {e}")
+            inst = [r for r in rem if (r.get("on") or {}).get(cid) == "installed"]
+            if inst:
+                notes.append(f"{name}: {len(inst)} installierte Songs lassen sich nur in SingStar löschen "
+                             "(Einstellungen → Songs löschen): " + ", ".join(r["title"] for r in inst[:8])
+                             + (" …" if len(inst) > 8 else ""))
+        if nopkg:
+            jobs.append(start_build(nopkg, f"{name}: {len(nopkg)} PS4-Pakete bauen", [cid]).id)
+        if outdated:
+            jobs.append(start_build(outdated, f"{name}: {len(outdated)} veraltete Pakete neu bauen",
+                                    rollout_to=[cid]).id)
+            if c.get("install") != "disc":
+                notes.append(f"{name}: neu gebaute Pakete danach mit SingStar geschlossen noch einmal abgleichen "
+                             "(ersetzt sie auf der PS4)")
+        if c.get("install") == "disc" and discpack.pending(cid):
+            notes.append(f"{name}: das Disc-Pack wird übertragen, sobald die PS4 erreichbar ist – danach SingStar neu starten")
+        return jobs, notes
+    if not consoles.online.get(cid):
+        return [], [f"{name} ist nicht erreichbar – abgleichen, sobald sie online ist"]
+    if kind == "ps3":
+        items = [ss[r["id"]] for r in add + rep if ps3write.ps3_source(ss[r["id"]])]
+        gone = [{"ps3_id": r["ps3_id"], "artist": r["artist"], "title": r["title"]} for r in rem if r.get("ps3_id")]
+        first = ps3write.PS3RemoveJob(cfg, cid, gone) if gone else None
+        second = ps3write.PS3WriteJob(cfg, items, [cid]) if items else None
+        notes.append(f"{name}: SingStar danach neu starten")
+    else:
+        items = [ss[r["id"]] for r in add + rep if mister.source(ss[r["id"]])]
+        gone = [ss[r["id"]] for r in rem if r["id"] in ss and mister.source(ss[r["id"]])]
+        first = mister.RemoveJob(cfg, cid, gone, restart=not items) if gone else None
+        second = mister.ExportJob(cfg, cid, items) if items else None
+        if second:
+            second.library = ss
+    for j in (first, second):
+        if j:
+            j.after = reload_pc
+    if first and second:
+        jobs.append(first.start().id)
+        chain(first, second)
+    elif first or second:
+        jobs.append((first or second).start().id)
+    return jobs, notes
+
+
+@app.post("/api/sync/run")
+def api_sync_run():
+    """Abgleichen: {"consoles": [...] (default: all read), "remove": bool (also delete unticked songs)}."""
+    b = request.get_json(force=True)
+    active = [c["id"] for c in consoles.active(cfg)]
+    cids = [c for c in (b.get("consoles") or active) if c in active]
+    rows = merged()
+    jobs, notes = [], []
+    for cid in cids:
+        j, n = sync_console(cid, bool(b.get("remove")), rows)
+        jobs += j
+        notes += n
+    return jsonify(ok=True, jobs=jobs, notes=notes)
 
 
 @app.post("/api/song/<int:sid>/source")
@@ -832,6 +1079,30 @@ def api_ps3_write():
     return jsonify(ok=True, job=job.start().id, count=len(items), skipped=len(ids) - len(items))
 
 
+@app.post("/api/ps3/remove")
+def api_ps3_remove():
+    """Remove songs from one PS3: {"console", "ps3_ids": [...]} (only songs the last "Lesen" found there).
+    The PC copies stay; the songs can be transferred again later."""
+    b = request.get_json(force=True)
+    cid = b.get("console")
+    if cid not in console_ids() or consoles.get(cfg, cid)["type"] != "ps3":
+        return jsonify(ok=False, error="Keine PS3 gewählt"), 400
+    d = consoles.load(cid) or {}
+    on = set(d.get("dirs", [])) | {int(k) for k in d.get("songs", {})}
+    pids = sorted({int(x) for x in b.get("ps3_ids", []) if str(x).isdigit()} & on)
+    if not pids:
+        return jsonify(ok=False, error="Keiner dieser Songs ist laut letztem Lesen auf dieser PS3"), 400
+    if deploy_busy(cid):
+        return jsonify(ok=False, error="Für diese PS3 läuft schon ein Auftrag"), 409
+    by3 = {s["ps3_id"]: s for s in songs().values() if s.get("ps3_id")}
+    names = d.get("songs", {})
+    items = [{"ps3_id": p, "artist": (by3.get(p) or names.get(str(p)) or {}).get("artist", "?"),
+              "title": (by3.get(p) or names.get(str(p)) or {}).get("title", str(p))} for p in pids]
+    job = ps3write.PS3RemoveJob(cfg, cid, items)
+    job.after = reload_pc
+    return jsonify(ok=True, job=job.start().id, count=len(items))
+
+
 @app.post("/api/pull")
 def api_pull():
     """Copy console-only songs to the PC: {console id: [ps3 ids (PS3) or labels (PS4)]}."""
@@ -1041,12 +1312,69 @@ def api_usdb_download():
             items = [(s, "ultrastar") for s in new if (force or not s["pkg"])
                      and not s["sources"]["ultrastar"].get("duet")]
             if items:
-                j.next = start_build(items, f"{len(items)} neue USDB-Songs als PS4-Paket bauen", targets).id
+                rollout_to = [c for c in b.get("rollout", []) if c in console_ids()] or None
+                title = (f"{len(items)} USDB-Updates bauen und ersetzen" if rollout_to
+                         else f"{len(items)} neue USDB-Songs als PS4-Paket bauen")
+                j.next = start_build(items, title, targets, rollout_to).id
                 j.log.append(f"Paketbau gestartet: {len(items)} Songs")
             ready = [s["id"] for s in new if s["pkg"] and not force]  # loaded again but already built
             if targets and ready:
                 j.nexts = deploy(ready, targets, "USDB")
     job.after = after
+    return jsonify(ok=True, job=job.start().id)
+
+
+@app.get("/api/usdb/updates")
+def api_usdb_updates():
+    """Songs with a newer version on USDB: [{usdb, id, artist, title, on: {console: state}}]."""
+    out = []
+    for s in songs().values():
+        u = s.get("usdb") or {}
+        if u.get("update"):
+            out.append({"usdb": u["id"], "id": s["id"], "artist": s["artist"], "title": s["title"]})
+    return jsonify(ok=True, songs=out)
+
+
+@app.post("/api/usdb/update")
+def api_usdb_update():
+    """Take over new USDB versions: download again (old .txt backed up), rebuild, then replace on the consoles that
+    have the song ({"ids": [usdb ids] (default: all with an update), "consoles": [...] (default: all enabled)})."""
+    b = request.get_json(force=True)
+    want = {int(i) for i in b.get("ids", []) if str(i).isdigit()}
+    ids = [u["id"] for s in songs().values() if (u := s.get("usdb") or {}).get("update")
+           and (not want or u["id"] in want)]
+    if not ids:
+        return jsonify(ok=False, error="Keine Songs mit neuer USDB-Version"), 400
+    cids = [c for c in (b.get("consoles") or [c["id"] for c in consoles.active(cfg)]) if c in console_ids()]
+    with app.test_request_context(json={"ids": ids, "force": True, "build": True, "video": True, "rollout": cids}):
+        return api_usdb_download()
+
+
+@app.post("/api/ps4/replace_run")
+def api_ps4_replace_run():
+    """Replace the packages noted for a PS4 (after updates). SingStar must be closed."""
+    cid = request.get_json(force=True).get("console")
+    if cid not in console_ids():
+        abort(404)
+    repl = store.load("ps4_replace", {})
+    ss, d = songs(), consoles.load(cid) or {}
+    items = [ss[i] for i in repl.get(cid, []) if i in ss and ss[i]["pkg"] and str(i) in d.get("installed", {})]
+    if not items:
+        repl.pop(cid, None)
+        store.save("ps4_replace", repl)
+        return jsonify(ok=False, error="Nichts zu ersetzen (Songs nicht mehr installiert?)"), 400
+    if deploy_busy(cid):
+        return jsonify(ok=False, error="Für diese PS4 läuft schon ein Auftrag"), 409
+    job = consoles.ReplaceAllJob(cfg, items, cid)
+
+    def done(sid):
+        r = store.load("ps4_replace", {})
+        r[cid] = [i for i in r.get(cid, []) if i != sid]
+        if not r[cid]:
+            r.pop(cid)
+        store.save("ps4_replace", r)
+    job.on_done = done
+    job.after = reload_pc
     return jsonify(ok=True, job=job.start().id)
 
 
