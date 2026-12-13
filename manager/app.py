@@ -720,13 +720,14 @@ def chain(first: consoles.Job, second: consoles.Job):
     threading.Thread(target=go, daemon=True).start()
 
 
-def sync_console(cid: str, remove: bool, rows: list[dict]) -> tuple[list[int], list[str]]:
-    """Bring one console to the ticked state with the existing jobs. Returns (job ids, notes for the user)."""
+def sync_console(cid: str, remove: bool, rows: list[dict], replace: bool = True) -> tuple[list[int], list[str]]:
+    """Bring one console to the ticked state with the existing jobs. Returns (job ids, notes for the user).
+    replace=False: leave outdated songs on the console as they are (rebuilding hundreds of PS4 packages takes hours)."""
     c, ss = consoles.get(cfg, cid), songs()
     name, kind = c["name"], c["type"]
     p = sync_plan(cid, rows)
     add = [r for r in p["add"] if r["id"] in ss]
-    rep = [r for r in p["replace"] if r["id"] in ss]
+    rep = [r for r in p["replace"] if r["id"] in ss] if replace else []
     rem = p["remove"] if remove else []
     if not (add or rep or rem):
         return [], []
@@ -814,14 +815,19 @@ def sync_console(cid: str, remove: bool, rows: list[dict]) -> tuple[list[int], l
 
 @app.post("/api/sync/run")
 def api_sync_run():
-    """Abgleichen: {"consoles": [...] (default: all read), "remove": bool (also delete unticked songs)}."""
+    """Abgleichen: {"consoles": [...] (default: all read), "remove": bool (also delete unticked songs),
+    "replace": bool (default true: also replace outdated songs), "ids": [...] (optional: only these songs –
+    "Jetzt auf <Gerät>" for one song or the marked ones)}."""
     b = request.get_json(force=True)
     active = [c["id"] for c in consoles.active(cfg)]
     cids = [c for c in (b.get("consoles") or active) if c in active]
     rows = merged()
+    if b.get("ids") is not None:
+        only = {int(i) for i in b["ids"] if str(i).lstrip("-").isdigit()}
+        rows = [r for r in rows if r["id"] in only]
     jobs, notes = [], []
     for cid in cids:
-        j, n = sync_console(cid, bool(b.get("remove")), rows)
+        j, n = sync_console(cid, bool(b.get("remove")), rows, bool(b.get("replace", True)))
         jobs += j
         notes += n
     return jsonify(ok=True, jobs=jobs, notes=notes)

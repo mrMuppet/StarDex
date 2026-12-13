@@ -46,6 +46,14 @@ Lokale Web-App zum Verwalten einer eigenen SingStar-Songsammlung für **PS4** (C
 - Versatz-Regler mit „als #GAP übernehmen“.
 - UltraStar-Songs bearbeiten: Interpret, Titel, Jahr, Genre, Sprache, GAP. Die alte `.txt` wird gesichert, die Song-ID bleibt.
 
+### Auf die Geräte bringen
+- Häkchen je Gerät = „soll drauf sein“. Vier Reichweiten mit demselben Modell:
+  **ein Song** – im Detailfenster „Jetzt auf <Gerät>“ (anhaken und gleich übertragen, ohne Vorschau);
+  **markierte Songs** – in der Auswahlleiste „jetzt übertragen“; **ein Gerät** – „Abgleichen …“ in seiner Gerätekarte;
+  **alle Geräte** – „Alle abgleichen …“ im Balken. Die Gerätespalten bleiben bei schmalem Fenster am rechten Rand.
+- Veraltete Songs (bessere Fassung möglich) ersetzt der Abgleich nur, wenn man in der Vorschau „Veraltete neu bauen &
+  ersetzen“ ankreuzt (bei „Jetzt auf …“ ist es angekreuzt).
+
 ### Baustellen und Dubletten
 - Zeigt zuerst nur Fehler und Warnungen (so viele Songs, wie der Reiter zählt), Hinweise über die Auswahl; je Gruppe steht dabei, was zu tun ist.
 - Automatische Problemliste: kein Paket, Bau fehlgeschlagen, neuer Song, Ordner fehlt, kein Cover, Timing-Fehler (≥ 50 ms), Auflösung unter 400 px, Ton stark angehoben, Edition unbekannt, fehlerhafte Silbentrennung (Toolbox), USDB-Kommentare melden Probleme, GAP-Vorschlag, schlechte USDB-Bewertung, neue Version bei USDB.
