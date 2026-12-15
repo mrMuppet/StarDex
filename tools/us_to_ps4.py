@@ -269,13 +269,55 @@ def key_text(s: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^A-Za-z0-9 ]", "", s)).strip().upper()
 
 
-def find_file(folder: Path, name: str | None, exts) -> Path | None:
-    if name and (folder / name).exists():
-        return folder / name
-    for p in sorted(folder.iterdir()):
-        if p.suffix.lower() in exts:
-            return p
-    return None
+STEM_RE = re.compile(r"\[(instrumental|vocals)\]", re.I)
+
+
+def find_file(folder: Path, name: str | None, exts, avoid=()) -> Path | None:
+    """The file a header tag names. read_txt() maps typographic characters to ASCII, so the name is also compared
+    that way (a tag "You Can't" finds "You Can’t.mp3"). Without a match: the first file with a fitting extension,
+    but never a separated vocal or instrumental track (Song Studio folders hold both next to the song)."""
+    if name:
+        if (folder / name).exists():
+            return folder / name
+        want = name.translate(TYPOGRAPHY).casefold()
+        for p in sorted(folder.iterdir()):
+            if p.name.translate(TYPOGRAPHY).casefold() == want:
+                return p
+    avoid = {x.translate(TYPOGRAPHY).casefold() for x in avoid if x}
+    found = [p for p in sorted(folder.iterdir()) if p.suffix.lower() in exts]
+    good = [p for p in found if not STEM_RE.search(p.name) and p.name.translate(TYPOGRAPHY).casefold() not in avoid]
+    return (good or found or [None])[0]
+
+
+# SingStar's genre filter knows these (official discs); anything else would be in no genre
+SINGSTAR_GENRES = ("Pop", "Rock", "RnB", "IndieAlt", "Duet", "Rap", "Soundtrack", "Other")
+GENRE_WORDS = (  # checked in this order against every genre named in the tag
+    ("Rap", ("rap", "deutschrap", "gangstarap", "hip hop", "hip-hop", "hiphop", "grime", "trap", "drill")),
+    ("RnB", ("r&b", "rnb", "r'n'b", "rhythm and blues", "soul", "funk", "urban", "neo soul")),
+    ("IndieAlt", ("indie", "alternative", "alt-rock", "alt rock", "grunge", "emo", "shoegaze", "britpop")),
+    ("Soundtrack", ("soundtrack", "musical", "film", "movie", "ost", "disney", "score")),
+    ("Rock", ("rock", "metal", "punk", "hard rock", "blues")),
+    ("Pop", ("pop", "schlager", "dance", "disco", "electro", "edm", "house", "synth", "ballad", "folk", "country",
+             "reggae", "latin", "chanson", "volksmusik", "neue deutsche welle", "ndw")),
+)
+
+
+def singstar_genre(text: str) -> str:
+    """The SingStar genre for an UltraStar #GENRE (free text, often several, e.g. "Pop, Indie Rock")"""
+    for part in re.split(r"[,;/|]", text or ""):
+        part = part.strip()
+        exact = next((g for g in SINGSTAR_GENRES if g.casefold() == part.casefold()), None)
+        if exact:
+            return exact
+        low = part.casefold()
+        for genre, words in GENRE_WORDS:
+            if any(re.search(r"(?<![a-z])" + re.escape(w) + r"(?![a-z])", low) for w in words):
+                return genre
+    return "Other" if (text or "").strip() else "Pop"
+
+
+# SingStar performer types (official discs); UltraStar has no tag for it, StarDex reads #PERFORMANCETYPE
+PERFORMANCE_TYPES = ("MALE_SOLO", "FEMALE_SOLO", "MIXED_GROUP", "MALE_GROUP", "FEMALE_GROUP")
 
 
 def ps3_id_for(artist: str, title: str) -> int | None:
@@ -441,7 +483,8 @@ def main():
           f"(error {gap_ticks * tick * 1000 - gap_ms:+.0f} ms)")
 
     # ---- media
-    audio = find_file(a.song_dir, head.get("MP3") or head.get("AUDIO"), (".mp3", ".ogg", ".m4a", ".wav", ".flac"))
+    audio = find_file(a.song_dir, head.get("MP3") or head.get("AUDIO"), (".mp3", ".ogg", ".m4a", ".wav", ".flac"),
+                      avoid=(head.get("VOCALS"), head.get("INSTRUMENTAL")))
     video = find_file(a.song_dir, head.get("VIDEO"), (".mp4", ".mkv", ".avi", ".webm", ".mov", ".m4v"))
     cover = find_file(a.song_dir, head.get("COVER"), (".jpg", ".jpeg", ".png"))
     alen = float(ffprobe_json(audio)["format"]["duration"])
@@ -539,7 +582,7 @@ def main():
 
     # ---- songs / acts / covers / config
     lang = LANG.get(head.get("LANGUAGE", "").split(",")[0].strip().lower(), "EN")
-    genre = head.get("GENRE", "Pop")
+    genre = singstar_genre(head.get("GENRE", ""))
     year = re.sub(r"\D", "", head.get("YEAR", ""))[:4] or "2000"
     # rap songs: Sony lists the gameplay and switches rap scoring on per player; without this block the game
     # shows no timing feedback for rap notes (Holland test 28.09.)
@@ -548,7 +591,9 @@ def main():
     use = '<USE VERSION="Short">Yes</USE>\n        <USE VERSION="Normal">Yes</USE>'
     rap_block = (f'    <RAP>\n      <PLAYER ID="1">\n        {use}\n      </PLAYER>\n'
                  f'      <PLAYER ID="2">\n        {use}\n      </PLAYER>\n    </RAP>\n') if has_rap else ""
-    song = (f'<SONG ID="{sid}" PERFORMANCE_TYPE="{a.performance_type}">\n'
+    performance = head.get("PERFORMANCETYPE", "").strip().upper().replace(" ", "_")
+    performance = performance if performance in PERFORMANCE_TYPES else a.performance_type
+    song = (f'<SONG ID="{sid}" PERFORMANCE_TYPE="{performance}">\n'
             f"    <TITLE>{escape(title)}</TITLE>\n    <TITLE_KEY>{key_text(title)}</TITLE_KEY>\n"
             f"    <ALBUM />\n    <SHORT_VER>false</SHORT_VER>\n"
             f'    <SOLO PLAYER1={quoteattr(artist)} SHORT_VER="0" />\n'
