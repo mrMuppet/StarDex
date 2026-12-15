@@ -1,4 +1,4 @@
-"""Start-menu launcher for the Song-Manager (no console window).
+"""Start-menu launcher for StarDex (no console window).
 
 Running already -> just open the page in the browser; otherwise start app.py in the background (it opens the
 browser itself). The server keeps running after the browser is closed; it stops with Windows logoff/shutdown.

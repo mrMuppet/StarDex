@@ -34,7 +34,7 @@ def _login() -> requests.Session:
     if not sec.get("usdb_user") or not sec.get("usdb_pass"):
         raise UsdbError("USDB-Zugangsdaten fehlen (Einstellungen)")
     s = requests.Session()
-    s.headers["User-Agent"] = "Mozilla/5.0 (SingStar-Song-Manager, private)"
+    s.headers["User-Agent"] = "Mozilla/5.0 (StarDex, private)"
     s.post(BASE, data={"user": sec["usdb_user"], "pass": sec["usdb_pass"], "login": "Login"}, timeout=20)
     _session = s
     return s

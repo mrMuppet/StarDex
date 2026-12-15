@@ -1,9 +1,8 @@
-/* English UI for the SingStar Song-Manager.
+/* English UI for StarDex.
    The page is written in German; with LANG='en' every text node and the attributes placeholder/title/aria-label
    are translated when they appear (MutationObserver): 1. exact texts (EN), 2. texts with numbers/names (RULES),
    3. phrases inside composed texts (PHRASES). Song data (artists, titles, editions, comments) is never touched. */
 const EN = {
-  'SingStar Song-Manager': 'SingStar Song Manager',
   'Lesen': 'Read', 'liest …': 'reading …', 'PC neu einlesen': 'Rescan PC', 'Einstellungen': 'Settings',
   'Bibliothek': 'Library', 'Baustellen': 'Issues', 'Dubletten': 'Duplicates', 'Discs einlesen': 'Import discs', 'Einlesen': 'Import',
   'Eingang für neue UltraStar-Songs': 'Inbox for new UltraStar songs', 'Eingang prüfen': 'Check inbox', 'Ordner öffnen': 'Open folder',
@@ -185,7 +184,7 @@ const EN = {
   'wie oft gesungen (PS3+PS4)': 'times sung (PS3+PS4)', 'Konsole ist nicht erreichbar': 'Console not reachable',
   'Toolbox-Export (FileSystem/Export)': 'Toolbox export (FileSystem/Export)', 'Songs, die nur auf PS3/PS4 waren': 'Songs that were only on PS3/PS4',
   'Bewertung, Songcheck und Kommentare für alle UltraStar-Songs von USDB holen': 'Fetch rating, song check and comments for all UltraStar songs from USDB',
-  'Manager-Server nicht erreichbar – start.bat neu starten': 'Manager server not reachable – restart start.bat',
+  'StarDex nicht erreichbar – start.bat neu starten': 'StarDex not reachable – restart start.bat',
   'Zeitüberschreitung': 'Timeout', 'Die Konsole ist gerade nicht erreichbar.': 'The console is not reachable right now.',
   'PS3 ist gerade nicht erreichbar.': 'The PS3 is not reachable right now.', 'Hinweis: PS4 wurde noch nicht gelesen.': 'Note: the PS4 has not been read yet.',
   'Knapp!': 'Tight!', 'SingStar danach neu starten.': 'Restart SingStar afterwards.',

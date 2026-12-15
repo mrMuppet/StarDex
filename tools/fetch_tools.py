@@ -155,7 +155,7 @@ def main(argv: list[str]) -> int:
         ASKED.parent.mkdir(parents=True, exist_ok=True)
         ASKED.write_text("1")
         print("Zusatzprogramme fehlen: " + ", ".join(f"{n} ({DOWNLOADS[n]['what']})" for n in missing()))
-        print("Sie werden von GitHub geladen (zusammen unter 1 MB). Später auch im Manager unter Einstellungen.")
+        print("Sie werden von GitHub geladen (zusammen unter 1 MB). Später auch in StarDex unter Einstellungen.")
         try:
             answer = input("Jetzt herunterladen? [J/n] ").strip().lower()
         except EOFError:

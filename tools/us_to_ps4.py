@@ -442,7 +442,7 @@ def main():
                          "syllables, see rap_detect.py) as Rap")
     ap.add_argument("--test-tag", help="test variant: appended to the title, needs --id, song_ids.json untouched")
     a = ap.parse_args()
-    # Song-Manager setting "Gesangstrennung": full = Demucs for ADRS (default), nodemucs/off = no vocal separation,
+    # StarDex setting "Gesangstrennung": full = Demucs for ADRS (default), nodemucs/off = no vocal separation,
     # UltraStar songs have no separate vocal track -> no ADRS then
     if a.adrs == "auto" and os.environ.get("SINGSTAR_ADRS", "full") in ("nodemucs", "off"):
         a.adrs = "0"

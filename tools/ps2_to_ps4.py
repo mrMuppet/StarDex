@@ -221,7 +221,7 @@ def main():
     ap.add_argument("--loudness", type=float, default=float(os.environ["SINGSTAR_LOUDNESS"]) if os.environ.get("SINGSTAR_LOUDNESS", "off") != "off" else -12.0)
     ap.add_argument("--no-normalize", action="store_true", default=os.environ.get("SINGSTAR_LOUDNESS") == "off", help="keep the disc's audio level")
     a = ap.parse_args()
-    # Song-Manager setting "Gesangstrennung": full (default) / nodemucs = ADRS only from the disc's own vocal track /
+    # StarDex setting "Gesangstrennung": full (default) / nodemucs = ADRS only from the disc's own vocal track /
     # off = no ADRS at all
     if os.environ.get("SINGSTAR_ADRS", "full") == "off":
         a.no_adrs = True

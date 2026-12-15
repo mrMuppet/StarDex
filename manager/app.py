@@ -1,4 +1,4 @@
-"""SingStar Song-Manager: local web app (http://127.0.0.1:5077) for the PC song library and the PS3/PS4.
+"""StarDex: local web app (http://127.0.0.1:5077) for the PC song library and the PS3/PS4.
 
   python manager/app.py            (or manager/start.bat)
 """

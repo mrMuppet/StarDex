@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SingStar Song-Manager</title>
+<title>StarDex</title>
 <style>
 :root{--bg:#f6f5f2;--panel:#fff;--ink:#1d1d1f;--mute:#6b6b70;--line:#e3e1dc;--acc:#6d3fd6;--acc-ink:#fff;
  --ok:#1f8a4c;--okbg:#e3f4ea;--warn:#a86400;--warnbg:#fbf0dc;--no:#8a8a90;--nobg:#efefef;--bad:#b3261e;--badbg:#fbe4e2;
@@ -121,7 +121,7 @@ th .colall{vertical-align:-2px;margin-right:5px}
 <body>
 <div id="busybar" aria-hidden="true"></div>
 <header>
-  <h1>SingStar Song-Manager</h1>
+  <h1>StarDex</h1>
   <span id="conshead" style="display:contents"></span>
   <button id="rescan" class="hbtn" title="UltraStar-Ordner, PS3-Bibliothek, PS2 und Pakete neu einlesen" aria-label="PC neu einlesen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">PC neu einlesen</span></button>
   <button id="setbtn" class="hbtn" title="Einstellungen" aria-label="Einstellungen"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span class="lbl">Einstellungen</span></button>
@@ -410,8 +410,8 @@ const api=async(u,o={})=>{
   const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),o.timeout||90000);
   let r;
   try{r=await fetch(u,{...o,signal:ctl.signal,headers:{'Content-Type':'application/json'},body:o.body&&JSON.stringify(o.body)})}
-  catch(e){clearTimeout(tm);const msg=e.name==='AbortError'?'Zeitüberschreitung':'Manager-Server nicht erreichbar – start.bat neu starten';$('#msg').textContent=msg;return{ok:false,error:msg,songs:[]}}
-  clearTimeout(tm);if($('#msg').textContent.startsWith('Manager-Server'))$('#msg').textContent='';
+  catch(e){clearTimeout(tm);const msg=e.name==='AbortError'?'Zeitüberschreitung':'StarDex nicht erreichbar – start.bat neu starten';$('#msg').textContent=msg;return{ok:false,error:msg,songs:[]}}
+  clearTimeout(tm);if($('#msg').textContent.startsWith('StarDex nicht erreichbar'))$('#msg').textContent='';
   const j=await r.json().catch(()=>({ok:false,error:r.statusText}));if(!r.ok&&j.ok===undefined)j.ok=false;return j}
   finally{if(!quiet)busyEnd(b)}};
 function ask(html,okText='OK'){return new Promise(res=>{$('#ctext').innerHTML=html;$('#cyes').textContent=okText;const d=$('#confirm');d.showModal();$('#cyes').onclick=()=>{d.close();res(true)};$('#cno').onclick=()=>{d.close();res(false)}})}
@@ -749,7 +749,7 @@ async function renderCons(){
       if(on&&!await ask(`<h3>Fehlermeldung beim Start ausblenden?</h3><p>Trägt den GoldHEN-Spielpatch „No online check error at startup“ für SingStar (v01.10) in <code>/data/GoldHEN/patches/xml/CUSA00033.xml</code> ein und schaltet ihn ein (vorhandene Datei wird vorher gesichert). SingStar öffnet dann keine System-Fehlermeldungen mehr (offline sind das nur PSN-/Netzfehler); die Kacheln „OFFLINE“ bleiben. Voraussetzung: Plugin <code>game_patch.prx</code> und in GoldHEN eingeschalteter Plugin-Lader. Danach SingStar neu starten.</p>`,'Ausblenden'))return;
       const r=await api('/api/ps4/nodialog',{method:'POST',body:{console:nd.dataset.nodlg,on}});
       await ask(r.ok?`<h3>Fehlermeldung beim Start</h3><ul>${r.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:`<p class="err">${esc(r.error)}</p>`,'OK');load();return}
-    if(ds){if(!await ask(`<h3>Disc-Lader einrichten?</h3><p>Trägt den GoldHEN-Spielpatch für SingStar (v01.10) in <code>/data/GoldHEN/patches/xml/CUSA00033.xml</code> ein und schaltet ihn ein (vorhandene Datei wird vorher gesichert). Er lässt SingStar Songs aus <code>download0/Pack0.psarc</code> laden (Verweis auf <code>/user/av_contents/video/ss/Pack0.psarc</code>; den legt der Manager bei laufendem SingStar mit der Payload <code>dl0link.elf</code> an – dafür muss in GoldHEN der BinLoader an sein). Voraussetzung: Plugin <code>game_patch.prx</code> und in GoldHEN eingeschalteter Plugin-Lader. Danach SingStar neu starten – Meldung „1 Patch Applied“.</p>`,'Einrichten'))return;
+    if(ds){if(!await ask(`<h3>Disc-Lader einrichten?</h3><p>Trägt den GoldHEN-Spielpatch für SingStar (v01.10) in <code>/data/GoldHEN/patches/xml/CUSA00033.xml</code> ein und schaltet ihn ein (vorhandene Datei wird vorher gesichert). Er lässt SingStar Songs aus <code>download0/Pack0.psarc</code> laden (Verweis auf <code>/user/av_contents/video/ss/Pack0.psarc</code>; den legt StarDex bei laufendem SingStar mit der Payload <code>dl0link.elf</code> an – dafür muss in GoldHEN der BinLoader an sein). Voraussetzung: Plugin <code>game_patch.prx</code> und in GoldHEN eingeschalteter Plugin-Lader. Danach SingStar neu starten – Meldung „1 Patch Applied“.</p>`,'Einrichten'))return;
       const r=await api('/api/ps4/discsetup',{method:'POST',body:{console:ds.dataset.dsetup}});
       await ask(r.ok?`<h3>Disc-Lader</h3><ul>${r.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:`<p class="err">${esc(r.error)}</p>`,'OK');return}
     if(du){const r=await api('/api/ps4/discpack',{method:'POST',body:{console:du.dataset.dup,upload:true}});
