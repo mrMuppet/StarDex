@@ -1,6 +1,6 @@
 """The library folder (tools/local_config.storage):
 
-  <root>/quellen/{ultrastar, ps3-bibliothek, ps3-discs, ps2-discs, von-konsolen}   originals, only read
+  <root>/quellen/{ultrastar, eingang, ps3-bibliothek, ps3-discs, ps2-discs, von-konsolen}   originals, only read
   <root>/fassungen/{ps4/<source>, ps3, mister}                                      built from them
   <root>/stardex/                                    the library's own data (settings, song ids, decisions …)
 
@@ -20,7 +20,7 @@ import library
 import store
 
 lc = library.local_config
-LABEL = {"ultrastar_dir": "UltraStar-Songs", "ps3_export_dir": "PS3-Bibliothek (Toolbox-Export)",
+LABEL = {"ultrastar_dir": "UltraStar-Songs", "ultrastar_inbox": "Eingang für neue UltraStar-Songs", "ps3_export_dir": "PS3-Bibliothek (Toolbox-Export)",
          "ps3_imports": "Eingelesene PS3-Discs", "ps2_root": "PS2-Discs", "console_imports": "Von Konsolen übernommen",
          "pkg_root": "PS4-Pakete", "ps3_dir": "PS3-Fassungen", "mister_dir": "MiSTer-Fassungen"}
 PKG_KEEP = ("pkgs", "pkgs_old", "report.json", "report.md", "logs")  # work/ is scratch, stays behind

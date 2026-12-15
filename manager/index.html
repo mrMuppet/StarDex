@@ -131,7 +131,7 @@ th .colall{vertical-align:-2px;margin-right:5px}
   <button data-tab="lib" class="on">Bibliothek</button>
   <button data-tab="issues">Baustellen</button>
   <button data-tab="dupes">Dubletten</button>
-  <button data-tab="imp">Discs einlesen</button>
+  <button data-tab="imp">Einlesen</button>
   <button data-tab="wish">Wunschliste</button>
   <button data-tab="cons">Konsolen &amp; Verlauf</button>
 </nav>
@@ -170,6 +170,14 @@ th .colall{vertical-align:-2px;margin-right:5px}
   <div id="dupelist"></div>
 </section>
 <section id="t-imp" hidden>
+  <h3>Eingang für neue UltraStar-Songs</h3>
+  <div class="box pad" style="margin-bottom:12px">
+    <p>Song-Ordner oder <code>.zip</code>-Dateien in diesen Ordner legen (z. B. aus dem Song Studio): <code id="inboxdir"></code> <button class="small" id="inboxopen">Ordner öffnen</button></p>
+    <p class="mute" style="font-size:12px">StarDex prüft jeden Song und verschiebt ihn erst beim Übernehmen in die UltraStar-Bibliothek. Gibt es den Song schon (gleicher Interpret und Titel), wird er ersetzt: Er behält seine Song-ID, die alte Fassung kommt in die Sicherung, fertige Pakete gelten als veraltet.</p>
+    <div class="row"><button id="inboxscan">Eingang prüfen</button></div>
+    <div id="inboxlist"></div>
+  </div>
+  <h3>Discs einlesen</h3>
   <div class="box pad" style="margin-bottom:12px">
     <p>PS3- und PS2-Abbilder (<code>.iso</code> oder <code>.7z</code> mit ISO darin) in die Bibliothek einlesen. PS3 braucht <b>entschlüsselte</b> Abbilder (<code>.dec.iso</code>, z. B. mit PS3 ISO Tools) – originale Redump-ISOs sind zusätzlich verschlüsselt. Ziel: die Ordner „Eingelesene PS3-Discs“ und „PS2-Discs“ unter Einstellungen → Speicherorte am PC.</p>
     <div class="row"><input id="impdir" style="flex:1;min-width:260px" placeholder="Ordner mit Disc-Abbildern"><button id="implist">Ordner anzeigen</button></div>
@@ -417,10 +425,10 @@ async function load(){
   const cur=$('#fed').value;$('#fed').innerHTML='<option value="">Alle Editionen</option>'+eds.map(e=>`<option ${e===cur?'selected':''}>${esc(e)}</option>`).join('');
   const ni=data.songs.filter(s=>s.issues.some(i=>i.level!=='info')).length;
   const nd=new Set(data.songs.filter(s=>s.dupe_state==='undecided'&&!s.new).map(s=>s.dupe_key)).size;
-  $('[data-tab=issues]').textContent=`Baustellen (${ni})`;$('[data-tab=dupes]').textContent=`Dubletten (${nd})`;
+  $('[data-tab=issues]').textContent=`Baustellen (${ni})`;inboxCount();$('[data-tab=dupes]').textContent=`Dubletten (${nd})`;
   render();
 }
-function render(){({lib:renderLib,issues:renderIssues,dupes:renderDupes,imp:()=>{},wish:renderWish,cons:renderCons})[tab]();updBar()}
+function render(){({lib:renderLib,issues:renderIssues,dupes:renderDupes,imp:()=>{if(!$('#inboxdir').textContent)renderInbox()},wish:renderWish,cons:renderCons})[tab]();updBar()}
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!=='t-'+tab);render()});
 
@@ -579,6 +587,37 @@ $('#dupelist').onclick=async e=>{
   if(b.dataset.play){detail(+b.dataset.play);return}
   const k=b.dataset.keep;await api('/api/decision',{method:'POST',body:{id:+b.dataset.id,keep:k===''?null:k==='both'?'both':+k}});load();
 };
+
+/* ---------- Eingang (UltraStar) ---------- */
+async function inboxCount(){const r=await api('/api/inbox?count=1');if(r.ok)$('[data-tab=imp]').textContent=r.count?`Einlesen (${r.count})`:'Einlesen'}
+async function renderInbox(){
+  $('#inboxlist').innerHTML='<p class="mute">prüfe …</p>';
+  const r=await api('/api/inbox');if(!r.ok){$('#inboxlist').innerHTML=`<p class="err">${esc(r.error)}</p>`;return}
+  $('#inboxdir').textContent=r.dir;
+  $('[data-tab=imp]').textContent=r.songs.length?`Einlesen (${r.songs.length})`:'Einlesen';
+  r.songs.forEach(e=>{if(e.artist){DATA_TEXTS.add(e.artist);DATA_TEXTS.add(e.title);DATA_TEXTS.add(`${e.artist} – ${e.title}`)}});
+  if(!r.songs.length){$('#inboxlist').innerHTML='<p class="mute">Der Eingang ist leer.</p>';return}
+  const n=e=>e.notes?[`${e.notes.all} Noten`,e.notes.golden?`${e.notes.golden} golden`:'',e.notes.rap?`${e.notes.rap} Rap`:'',e.notes.freestyle?`${e.notes.freestyle} Freestyle`:''].filter(Boolean).join(' · '):'';
+  $('#inboxlist').innerHTML=`<div class="box" style="margin-top:10px"><table><thead><tr><th><input type="checkbox" id="inball" checked></th><th>Song</th><th>Dateien</th><th>SingStar</th><th>Status</th></tr></thead><tbody>${r.songs.map(e=>`<tr>
+    <td><input type="checkbox" data-inb="${esc(e.id)}" ${e.ok?'checked':'disabled'}></td>
+    <td class="t">${e.artist?`${esc(e.artist)} – ${esc(e.title)}`:'<span class="mute">?</span>'}<br><small class="mute">${esc(e.id)}</small></td>
+    <td><small>${e.audio?`🎵 ${esc(e.audio)}`:''}${e.video?`<br>🎬 ${esc(e.video)}`:''}${e.cover?`<br>🖼 ${esc(e.cover)}`:''}<br><span class="mute">${n(e)}</span></small></td>
+    <td><small>${e.artist?`Genre: <b>${esc(e.singstar_genre)}</b>${e.genre&&e.genre!==e.singstar_genre?` <span class="mute">(${esc(e.genre)})</span>`:''}<br>${esc(e.performer||'Sänger')}${e.language?' · '+esc(e.language):''}${e.year?' · '+esc(e.year):''}`:''}</small></td>
+    <td><small>${e.ok?(e.replaces?'<span class="b warn">ersetzt vorhandenen Song</span>':'<span class="b ok">neu</span>'):''}${e.errors.map(x=>`<div class="lvl-error">• ${esc(x)}</div>`).join('')}${e.warnings.map(x=>`<div class="lvl-warn">• ${esc(x)}</div>`).join('')}</small></td></tr>`).join('')}</tbody></table></div>
+   <div class="row" style="margin-top:10px" id="inbrow"><label title="Wandelt die übernommenen Songs in PS4-Pakete um. Dabei bekommt jeder neue Song seine Song-ID – ohne die geht er auf keine Konsole. Ist bei „danach auf“ eine Konsole angehakt, wird immer gebaut."><input type="checkbox" id="inbbuild"> danach PS4-Pakete bauen</label>${targetPick()}<button class="primary" id="inbgo">Ausgewählte übernehmen</button></div>`;
+  $('#inball').onchange=e=>document.querySelectorAll('[data-inb]:not(:disabled)').forEach(c=>c.checked=e.target.checked);
+  $('#inbgo').onclick=async()=>{
+    const ids=[...document.querySelectorAll('[data-inb]:checked')].map(c=>c.dataset.inb);if(!ids.length)return;
+    const rep=r.songs.filter(e=>ids.includes(e.id)&&e.replaces);
+    if(rep.length&&!await ask(`<p>${rep.length===1?'Dieser Song ersetzt einen vorhandenen':`${rep.length} Songs ersetzen vorhandene`}:</p><p>${rep.map(e=>esc(`${e.artist} – ${e.title}`)).join('<br>')}</p><p class="mute">Die bisherige Fassung kommt in die Sicherung.</p>`,'Übernehmen'))return;
+    const t=await api('/api/inbox/take',{method:'POST',body:{ids,build:$('#inbbuild').checked,targets:pickedTargets($('#inbrow'))}});
+    if(!t.ok){$('#msg').textContent=t.error;return}
+    const bad=t.results.filter(x=>x.error),good=t.results.length-bad.length;
+    $('#msg').textContent=`${good} Song(s) übernommen`+(bad.length?` · ${bad.length} übersprungen: ${bad.map(x=>x.error).join('; ')}`:'');
+    if(t.job)watch(t.job);await load();renderInbox()};
+}
+$('#inboxscan').onclick=renderInbox;
+$('#inboxopen').onclick=()=>api('/api/inbox/open',{method:'POST'});
 
 /* ---------- Discs einlesen ---------- */
 try{$('#impdir').value=localStorage.getItem('impdir')||''}catch(e){}

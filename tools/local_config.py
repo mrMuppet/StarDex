@@ -24,13 +24,13 @@ def host(console):
 
 # ---------------------------------------------------------------- storage folders
 # With a library folder (settings "paths": {"library_root": ...}) every folder has a fixed place below it:
-#   quellen/   originals, only read (an external folder can be kept per source: "paths": {"external": {key: dir}})
+#   quellen/   originals, only read (eingang/: new UltraStar songs waiting to be taken over, manager/inbox.py) (an external folder can be kept per source: "paths": {"external": {key: dir}})
 #   fassungen/ what StarDex builds from them; can be deleted and built again
 # Without one, the single folders of config.json / settings "paths" apply as before (old setups).
 SETTINGS = ROOT / "manager" / "data" / "settings.json"
-SOURCE_KEYS = ("ultrastar_dir", "ps3_export_dir", "ps3_imports", "ps2_root", "console_imports")
+SOURCE_KEYS = ("ultrastar_dir", "ultrastar_inbox", "ps3_export_dir", "ps3_imports", "ps2_root", "console_imports")
 VERSION_KEYS = ("pkg_root", "ps3_dir", "mister_dir")
-LAYOUT = {"ultrastar_dir": "quellen/ultrastar", "ps3_export_dir": "quellen/ps3-bibliothek",
+LAYOUT = {"ultrastar_dir": "quellen/ultrastar", "ultrastar_inbox": "quellen/eingang", "ps3_export_dir": "quellen/ps3-bibliothek",
           "ps3_imports": "quellen/ps3-discs", "ps2_root": "quellen/ps2-discs", "console_imports": "quellen/von-konsolen",
           "pkg_root": "fassungen/ps4", "ps3_dir": "fassungen/ps3", "mister_dir": "fassungen/mister"}
 PKG_SUBDIRS = {"ultrastar": "ultrastar", "ps3disc": "ps3disc", "ps3lib": "ps3lib", "ps2": "ps2"}  # below pkg_root

@@ -35,6 +35,7 @@ import covers
 import discpack
 import startpatch
 import editions
+import inbox
 import library
 import lyrics
 import mister
@@ -929,6 +930,60 @@ def api_import():
             j.next = j.next or (j.nexts[0] if j.nexts else None)
     job.after = after
     return jsonify(ok=True, job=job.start().id)
+
+
+def inbox_known() -> dict:
+    """{"#ARTIST - #TITLE": {"id", "folder"}} of the UltraStar songs in the library (what an inbox song replaces)."""
+    out = {}
+    for s in songs().values():
+        u = s["sources"].get("ultrastar")
+        if u and u.get("exists"):
+            out[u["name"]] = {"id": s["id"], "folder": u["folder"]}
+    return out
+
+
+INBOX_LOCK = threading.Lock()  # one take at a time (two clicks would move the same folder twice)
+
+
+@app.get("/api/inbox")
+def api_inbox():
+    """Songs in the UltraStar inbox (<library>/quellen/eingang), checked; ?count=1: only how many folders."""
+    if request.args.get("count"):
+        box = inbox.inbox_dir(cfg)
+        return jsonify(ok=True, count=sum(1 for p in box.iterdir() if (p.is_dir() and not p.name.startswith("_"))
+                                          or p.suffix.lower() == ".zip"))
+    return jsonify(ok=True, **inbox.scan(cfg, inbox_known()))
+
+
+@app.post("/api/inbox/open")
+def api_inbox_open():
+    """Show the inbox folder in the Explorer (only this folder, no path from the request)."""
+    box = inbox.inbox_dir(cfg)
+    if hasattr(os, "startfile"):
+        os.startfile(box)  # noqa: S606 - fixed folder of the library
+    return jsonify(ok=True, dir=str(box))
+
+
+@app.post("/api/inbox/take")
+def api_inbox_take():
+    """Move inbox songs into the UltraStar folder: {"ids": [inbox ids], "build": bool, "targets": [console ids]}.
+    Replaced songs keep their song id; with build their PS4 package is built again."""
+    b = request.get_json(force=True)
+    ids = [i for i in b.get("ids", []) if isinstance(i, str)]
+    if not ids:
+        return jsonify(ok=False, error="Keine Songs gewählt"), 400
+    with INBOX_LOCK:
+        res = inbox.take(cfg, inbox_known(), ids)
+    reload_pc()
+    done = {r["folder"]: r for r in res if "folder" in r}
+    out = {"ok": True, "results": res}
+    tg = [c for c in b.get("targets", []) if c in console_ids()]
+    if done and (b.get("build") or tg):  # a console target needs the build: new songs get their song id there
+        items = [(s, "ultrastar") for s in songs().values()
+                 if not done.get(Path(s["sources"].get("ultrastar", {}).get("folder", "")).name, {"duet": True})["duet"]]
+        if items:
+            out["job"] = start_build(items, f"{len(items)} Songs aus dem Eingang als PS4-Paket bauen", tg).id
+    return jsonify(out)
 
 
 def targets(b: dict, kind: str) -> list[str]:

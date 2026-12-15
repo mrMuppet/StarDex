@@ -1,5 +1,6 @@
 {
   "ultrastar_dir": "songs/ultrastar",
+  "ultrastar_inbox": "songs/eingang",
   "ps3_export_dir": "songs/ps3-bibliothek",
   "ps2_choice": "build/ps2_choice.json",
   "song_ids": "song_ids.json",

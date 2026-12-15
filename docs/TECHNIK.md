@@ -125,7 +125,25 @@ Nebenwirkung: SingStar zeigt gar keine System-Fehlerdialoge mehr.
 - Rap: Rap-Noten bekommen `FreeStyle="Yes" Rap="Yes"`, eine Tonhöhe pro Zeile, Prüfpunkte an Wortanfängen und
   `GAMEPLAY Rap` / `<RAP>`-Block in den Metadaten. Unmarkierter Rap wird für Songs in `rap_songs.json`
   (`{"Interpret - Titel": true}`) erkannt (`tools/rap_detect.py`).
+- Dateien: `#MP3`/`#AUDIO`, `#VIDEO`, `#COVER` werden auch nach der Typografie-Umwandlung verglichen (der Tag
+  „Can't“ findet „Can’t.mp3“). Ohne Treffer gilt die erste passende Datei, aber nie `[Instrumental]`/`[Vocals]`
+  oder die Ziele von `#INSTRUMENTAL`/`#VOCALS`.
+- Genre: Der Genre-Filter im Spiel kennt nur Pop, Rock, RnB, IndieAlt, Duet, Rap, Soundtrack, Other.
+  `singstar_genre()` ordnet freie `#GENRE`-Angaben zu (Hip-Hop → Rap, Soul → RnB, Grunge/Alternative → IndieAlt,
+  Metal/Punk → Rock, Musical → Soundtrack, Schlager/Dance → Pop, Unbekanntes → Other, leer → Pop). Die .txt bleibt.
+- Interpreten-Art: `#PERFORMANCETYPE` (MALE_SOLO, FEMALE_SOLO, MIXED_GROUP, MALE_GROUP, FEMALE_GROUP);
+  ohne den Tag `--performance-type` (MALE_SOLO).
 - Noch nicht unterstützt: UltraStar-Duette `P1`/`P2`, `#RELATIVE`.
+
+### Eingang für neue Songs
+
+`<Bibliothek>/quellen/eingang` (Speicherort „Eingang für neue UltraStar-Songs“) nimmt Song-Ordner, Ordner mit
+Song-Ordnern und `.zip`-Dateien an, etwa aus dem Song Studio. Reiter „Einlesen“ → „Eingang prüfen“ zeigt je Song,
+welche Dateien, welches SingStar-Genre und welche Interpreten-Art der Konverter nimmt, außerdem Fehler und Warnungen.
+Ein Ordner, der sich in den letzten 10 s geändert hat, gilt als „wird noch geschrieben“. „Übernehmen“ verschiebt den
+Song nach `quellen/ultrastar`. Gibt es „#ARTIST - #TITLE“ schon, wird der Ordner ersetzt: Die alte Fassung kommt nach
+`stardex/backups/ultrastar/`, die Song-ID bleibt, gebaute Fassungen gelten als veraltet (Quelle geändert).
+Bauen und Übertragen nur, wenn angehakt (`manager/inbox.py`, `/api/inbox`, `/api/inbox/take`).
 
 ## Gesangsreduktion (ADRS)
 
