@@ -155,6 +155,9 @@ def main():
     if a.only:
         want = {int(x) for x in a.only.split(",")}
         rows = [r for r in rows if r["id"] in want]
+        for r in rows:  # asked for by id (StarDex: the PS3 library copy is a weak re-encode): build it anyway
+            if r.get("skip") == "in der PS3-Bibliothek":
+                del r["skip"]
     todo = [r for r in rows if "skip" not in r]
     print(f"{len(todo)} Songs, {len(rows) - len(todo)} übersprungen, {a.jobs} parallel", flush=True)
     done = 0

@@ -67,4 +67,29 @@ def issues(s: dict) -> list[dict]:
         add("warn", "dupe", "Mögliche Dublette von ID " + ", ".join(map(str, s["dupes"])))
     if s["id"] > 0 and (not s.get("editions") or any(e.startswith("unbekannt") for e in s["editions"])):
         add("info", "noedition", "Edition unbekannt")
+    weak_video(s, add)
     return out
+
+
+def weak_video(s: dict, add):
+    """Weak re-encoded videos (manager/mediacheck.py, measured in the background; unknown until then).
+    PS3 library copy: replaced automatically when syncing if a better source is there. UltraStar video: only a hint,
+    the user decides whether the other source should become the master."""
+    import mediacheck
+    import sources
+    for src in ("ps3lib", "ultrastar"):
+        m = mediacheck.source_info(s, src)
+        if not mediacheck.weak(m):
+            continue
+        text = f"Video aus {sources.LABEL[src]} schwach ({mediacheck.describe(m)})"
+        if src == "ps3lib":
+            dest = sources.ps3(s)  # the song's PS3 version is made from this source (its master, if possible)
+            if dest and dest != "ps3lib":
+                add("warn", "weakvideo", f"{text} – auf den Geräten beim Abgleichen durch die Fassung aus "
+                    f"{sources.LABEL[dest]} ersetzt")
+            else:
+                add("info", "weakvideo", f"{text}, keine deutlich bessere Quelle")
+            continue
+        b = mediacheck.better_source(s, m, [k for k in sources.usable(s) if k != src])
+        if b:
+            add("warn", "weakvideo", f"{text} – {sources.LABEL[b]} hat das bessere Video (als Master-Quelle wählen)")

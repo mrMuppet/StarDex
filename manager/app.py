@@ -38,6 +38,7 @@ import editions
 import inbox
 import library
 import lyrics
+import mediacheck
 import mister
 import ps3versions
 import ps4names
@@ -79,6 +80,8 @@ def songs() -> dict[int, dict]:
     with lock:
         if state["songs"] is None:
             state["songs"], state["built"] = library.build(cfg), time.time()
+            # measure new videos in the background; reload once something new is known (mediacheck.py)
+            mediacheck.warm(state["songs"], done=lambda: threading.Thread(target=reload_pc, daemon=True).start())
         return state["songs"]
 
 
@@ -230,6 +233,8 @@ def add_cells(rows: list[dict], cons: list[tuple[dict, dict]]):
     sel = sync.load()["want"]
     want = {cid: set(sel.get(cid, [])) for cid in types}
     repl = store.load("ps4_replace", {})
+    ps3_written = store.load("ps3_written", {})
+    ss = songs()
     misters = {c["id"]: (mister.profile(c), store.load(f"mister_{c['id']}", {})) for c in active if c["type"] == "mister"}
     for r in rows:
         cells = {}
@@ -245,7 +250,8 @@ def add_cells(rows: list[dict], cons: list[tuple[dict, dict]]):
             else:
                 c = sync.cell(on, (r.get("fmt") or {}).get(types[cid]), r["id"] in repl.get(cid, []),
                               mister.profile_stale(misters[cid][1].get(str(r["id"])), misters[cid][0])
-                              if cid in misters else None)
+                              if cid in misters else sync.ps3_outdated(ss[r["id"]], ps3_written)
+                              if types[cid] == "ps3" and r["id"] in ss else None)
             c["want"] = r["id"] in want[cid]
             c["k"] = sync.state(c, c["want"])
             cells[cid] = c

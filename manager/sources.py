@@ -33,12 +33,22 @@ def set_choice(sid: int, src: str | None):
     store.save(CHOICE, c)
 
 
+def skipped(s: dict, k: str) -> bool:
+    """Source left out. A PS2 disc song skipped because the PS3 library has it counts again when that copy is a
+    weak re-encode (manager/mediacheck.py): the disc has the original video."""
+    v = s["sources"].get(k) or {}
+    if not v.get("skip"):
+        return False
+    import mediacheck
+    return not (k == "ps2" and v["skip"] == "in der PS3-Bibliothek" and mediacheck.lib_weak(s))
+
+
 def usable(s: dict) -> list[str]:
     """Sources with notes + media that can be read, in ORDER."""
     out = []
     for k in ORDER:
         v = s["sources"].get(k)
-        if not v or v.get("skip"):
+        if not v or skipped(s, k):
             continue
         if k == "ultrastar" and not (v.get("exists") and v.get("txt")):
             continue
@@ -52,6 +62,11 @@ def master(s: dict, chosen: dict | None = None) -> tuple[str | None, bool]:
     want = (choices() if chosen is None else chosen).get(str(s["id"]))
     if want in u:
         return want, True
+    if u and u[0] == "ps3lib":  # a weak re-encode in the PS3 library makes way for a clearly better source
+        import mediacheck
+        better = mediacheck.better_source(s, mediacheck.source_info(s, "ps3lib"), u[1:])
+        if better:
+            return better, False
     return (u[0] if u else None), False
 
 
@@ -87,8 +102,7 @@ def ps3_allowed(s: dict) -> list[str]:
         out.append("ultrastar")
     if "ps3disc" in s["sources"]:
         out.append("ps3disc")
-    ps2 = s["sources"].get("ps2")
-    if ps2 and not ps2.get("skip"):
+    if "ps2" in s["sources"] and not skipped(s, "ps2"):
         out.append("ps2")
     if "ps4pkg" in s["sources"]:
         out.append("ps4pkg")

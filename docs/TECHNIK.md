@@ -107,6 +107,13 @@ Nebenwirkung: SingStar zeigt gar keine System-Fehlerdialoge mehr.
   lassen, und regelt dann alle paar Sekunden nach (hörbares Pumpen, bei „The Hanging Tree“ bis 25 dB).
   Ändert sich die Angleichung so, dass neue Fassungen anders klingen, `REV` in `tools/loudness.py` erhöhen und in
   `NOTES` begründen: StarDex markiert dann alle älteren Fassungen (PS4, PS3, MiSTer mit Lautheit) als veraltet.
+- Videoqualität (`manager/mediacheck.py`): StarDex misst jedes Quellvideo einmal im Hintergrund (Größe, Bitrate,
+  Sony-Original = MP4 von GPAC oder umgewandelt = ffmpeg/x264) und merkt es sich in `stardex/media_quality.json`.
+  Offizielle PS3-Videos haben ~10 000 kbit/s, Toolbox-Kopien oft nur 30–500. Eine **umgewandelte** Kopie in der
+  PS3-Bibliothek macht automatisch einer deutlich besseren Quelle Platz (z. B. der PS2-Disc, die sonst übersprungen
+  wird); auf der PS3 gilt eine solche Kopie als veraltet, sobald die PS3-Fassung aus einer anderen Quelle (Master)
+  kommt – wie ein PS4-Paket aus einer anderen Quelle. Sony-Originale bleiben immer. Schwache UltraStar-Videos mit
+  besserer Alternative stehen nur als Hinweis in den Baustellen (Master-Quelle wählt man selbst).
 - webMAN-FTP ist schnell überlastet („421 Could not create socket“). StarDex wiederholt mit neuer Verbindung, liest
   und schreibt die PS3 nur auf Knopfdruck und ändert die Listen einmal pro Auftrag (Sicherung → Zusammenführen →
   XML-Prüfung → Upload → Zurücklesen).

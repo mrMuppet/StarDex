@@ -78,6 +78,23 @@ WAIT_WHY = {"pending": "liegt in /data/pkg – mit dem GoldHEN-Paket-Installer i
             "queued": "fürs Disc-Pack vorgemerkt – wird übertragen, sobald die PS4 erreichbar ist"}
 
 
+def ps3_outdated(s: dict, written: dict) -> str | None:
+    """Like a PS4 package from another source ("other"): the PS3 still has its library copy (StarDex never wrote the
+    song: stardex/ps3_written.json), the song's PS3 version now comes from another source (its master), and that copy
+    is a re-encode (SingStar Toolbox, earlier conversions; manager/mediacheck.py). Sony originals always stay, and
+    so does a copy not measured yet."""
+    import mediacheck
+    import sources
+    src = ((s.get("fmt") or {}).get("ps3") or {}).get("src")
+    if not src or src == "ps3lib" or str(s.get("ps3_id")) in written or "ps3lib" not in s.get("sources", {}):
+        return None
+    lib = mediacheck.source_info(s, "ps3lib")
+    if not lib or lib["sony"]:
+        return None
+    return (f"auf der PS3 die umgewandelte Kopie aus der PS3-Bibliothek ({mediacheck.describe(lib)}) – "
+            f"wird aus {sources.LABEL[src]} neu gebaut")
+
+
 def cell(on: str | None, fmt: dict | None, noted_replace: bool = False, outdated: str | None = None) -> dict:
     """What a cell shows apart from the tick. on: the console state from app.merged (installed, pending, disc,
     queued, leaving, yes, no, failed, na, nopkg); fmt: sources.formats() of the console's type; outdated: reason why
