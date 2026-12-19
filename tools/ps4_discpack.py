@@ -15,11 +15,11 @@ import json
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import psarc  # noqa: E402
+import sharetmp  # noqa: E402
 
 NS = ('xmlns="http://www.singstargame.com" xmlns:ss="http://www.singstargame.com" '
       'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"')
@@ -121,7 +121,7 @@ def build(out: Path, song_dirs: list[Path], prefix: str = "filesystem/export/", 
     """video_crf: re-encode the videos (e.g. 26) to fit more songs into download0.
     prefix: paths inside the archive. Tested 02.10.: /download0/Pack0.psarc with filesystem/export/... loads;
     /data/singstar/ does not load (tested with the same pack) - only /download0/ works."""
-    tmp = Path(tempfile.mkdtemp(prefix="discpack_", dir=str(out.parent)))
+    tmp = sharetmp.mkdtemp(out.parent, prefix="discpack_")  # not tempfile: hangs on the network share
     try:
         exp = tmp / "export"
         (exp / "textures").mkdir(parents=True)

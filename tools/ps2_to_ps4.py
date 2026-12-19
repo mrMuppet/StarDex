@@ -19,12 +19,12 @@ import shutil
 import struct
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
 sys.path.insert(0, str(Path(__file__).parent))
 import songid  # noqa: E402
+import sharetmp  # noqa: E402
 from ps2pak import Pak  # noqa: E402
 from ps3_to_ps4 import add_duet_parts, convert_song, polish_melody, probe, write_pack_files  # noqa: E402
 import loudness  # noqa: E402
@@ -243,7 +243,7 @@ def main():
     out = dst / str(sid)
     print(f"{artist} - {title}: id {sid}, label {songid.label_for(sid)}")
 
-    with tempfile.TemporaryDirectory(dir=a.out_root) as tmpd:
+    with sharetmp.tempdir(a.out_root) as tmpd:  # not tempfile: hangs on the network share (sharetmp.py)
         tmp = Path(tmpd)
         # ---- audio: MIB + MIH -> ADS container (ffmpeg decodes PS-ADPCM), split music / vocals
         mih = disc.ee_file(sid, r"music\.mih")
