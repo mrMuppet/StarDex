@@ -707,7 +707,7 @@ function misterBox(c){
 const qOpen=new Set(),qSeen=new Set();
 document.addEventListener('toggle',e=>{const id=e.target.dataset?.qd;if(!id)return;qSeen.add(id);e.target.open?qOpen.add(id):qOpen.delete(id)},true);
 function renderQueue(){
-  const songsLi=(a,more)=>a.length?`<ul class="qlist" data-notr>${a.slice(0,more).map(x=>`<li>${esc(x.artist)} – ${esc(x.title)}${x.why?` <small>${esc(x.why)}</small>`:''}</li>`).join('')}${a.length>more?`<li class="mute">… und ${a.length-more} weitere</li>`:''}</ul>`:'';
+  const songsLi=(a,more)=>a.length?`<ul class="qlist">${a.slice(0,more).map(x=>`<li><span data-notr>${esc(x.artist)} – ${esc(x.title)}</span>${x.why?` <small>${esc(x.why)}</small>`:''}</li>`).join('')}${a.length>more?`<li class="mute">… und ${a.length-more} weitere</li>`:''}</ul>`:'';
   const grp=[['todo','⏳ Kommen drauf'],['update','↻ Werden aktualisiert'],['remove','− Werden entfernt'],['cannot','✕ Gehen nicht']];
   $('#qpanel').innerHTML=(queue.devices.map(d=>`<div style="margin-bottom:14px"><h3 style="margin:0 0 4px">${esc(d.name)} <small class="mute">${d.online?'online':'aus'} · ${d.mode==='manual'?'überträgt auf Knopfdruck':'überträgt automatisch'}</small></h3>
       ${qLine(d)}<div class="row">${qActions(d)}</div>
