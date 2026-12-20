@@ -99,6 +99,21 @@ class Effects(unittest.TestCase):
         s["fmt"]["ps3"]["src"] = "ps3lib"
         self.assertIsNone(sync.ps3_outdated(s, {}))
 
+    def test_ps3_version_built_after_the_transfer(self):
+        """16.12.: a sync rebuilt 193 PS3 versions, the upload failed – the PS3 kept the old ones, shown as ok."""
+        import json
+        s = song(ultrastar={"txt": "x", "exists": True})
+        s["fmt"] = {"ps3": {"src": "ultrastar", "state": "built"}}
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "60001").mkdir()
+            (Path(d) / "60001" / "build.json").write_text(json.dumps({"time": 2000}), "utf-8")
+            self.assertIn("ältere Fassung", sync.ps3_outdated(s, {"60001": {"time": 1000}}, Path(d)))
+            self.assertIsNone(sync.ps3_outdated(s, {"60001": {"time": 2001}}, Path(d)))  # sent after the build
+            self.assertIsNone(sync.ps3_outdated(s, {"60001": {}}, Path(d)))  # written before times were kept
+            self.assertIsNone(sync.ps3_outdated(s, {"60001": {"time": 1000}}, Path(d) / "nothing"))  # not kept
+            c = sync.cell("yes", s["fmt"]["ps3"], outdated=sync.ps3_outdated(s, {"60001": {"time": 1000}}, Path(d)))
+            self.assertEqual(sync.state(c, True), "stale")
+
 
 if __name__ == "__main__":
     unittest.main()

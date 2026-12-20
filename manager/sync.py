@@ -12,6 +12,9 @@ state(cell, want) the state shown, the same rule as in index.html (cellK):
   problem  ticked, last transfer failed           extra   not ticked, still there: removed when syncing
   none     not ticked, not there                  na      cannot go there (reason in "why")
 """
+import json
+from pathlib import Path
+
 import store
 
 STORE = "selection"
@@ -78,15 +81,38 @@ WAIT_WHY = {"pending": "liegt in /data/pkg – mit dem GoldHEN-Paket-Installer i
             "queued": "fürs Disc-Pack vorgemerkt – wird übertragen, sobald die PS4 erreichbar ist"}
 
 
-def ps3_outdated(s: dict, written: dict) -> str | None:
-    """Like a PS4 package from another source ("other"): the PS3 still has its library copy (StarDex never wrote the
-    song: stardex/ps3_written.json), the song's PS3 version now comes from another source (its master), and that copy
-    is a re-encode (SingStar Toolbox, earlier conversions; manager/mediacheck.py). Sony originals always stay, and
-    so does a copy not measured yet."""
+def ps3_built_time(ps3_dir: Path | None, ps3_id) -> float | None:
+    """When the kept PS3 version on the PC was built (its build.json), None without one."""
+    if not ps3_dir or not ps3_id:
+        return None
+
+    def read():
+        try:
+            return float(json.loads((ps3_dir / str(ps3_id) / "build.json").read_text("utf-8"))["time"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+    import engine
+    return engine.cached(("ps3built", str(ps3_dir), ps3_id), read)
+
+
+def ps3_outdated(s: dict, written: dict, ps3_dir: Path | None = None) -> str | None:
+    """Why the PS3's copy of the song is old although the version on the PC is not (None: it is current).
+    1. StarDex wrote the song (stardex/ps3_written.json), but the kept PS3 version in ps3_dir was built later – e.g.
+       rebuilt by a sync whose upload then failed (16.12.: webMAN "421", 193 songs stayed old on the PS3).
+    2. Like a PS4 package from another source ("other"): the PS3 still has its library copy (StarDex never wrote the
+       song), the song's PS3 version now comes from another source (its master), and that copy is a re-encode
+       (SingStar Toolbox, earlier conversions; manager/mediacheck.py). Sony originals always stay, and so does a
+       copy not measured yet."""
     import mediacheck
     import sources
+    if str(s.get("ps3_id")) in written:
+        w = written[str(s.get("ps3_id"))] or {}
+        built = ps3_built_time(ps3_dir, s.get("ps3_id"))
+        if built and w.get("time") and built > w["time"] + 5:
+            return "am PC neu gebaut, auf der PS3 noch die ältere Fassung (Übertragung damals nicht fertig geworden)"
+        return None
     src = ((s.get("fmt") or {}).get("ps3") or {}).get("src")
-    if not src or src == "ps3lib" or str(s.get("ps3_id")) in written or "ps3lib" not in s.get("sources", {}):
+    if not src or src == "ps3lib" or "ps3lib" not in s.get("sources", {}):
         return None
     lib = mediacheck.source_info(s, "ps3lib")
     if not lib or lib["sony"]:

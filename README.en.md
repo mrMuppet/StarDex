@@ -29,9 +29,11 @@ Also supported: the **MiSTer** with the StarCore karaoke core. UltraStar songs a
 (MPEG-1 video 640×360 in two bitrate profiles, audio only when needed) and transferred by FTP.
 
 The **song manager** (`manager/`, web app) handles all consoles at once: library, issue list, disc import, USDB
-wishlist, building and transferring. You tick per song which device it should be on; **“Sync”** first shows what
-will be added, replaced or removed and then does the work. Versions built with older settings or an older StarDex
-release show up as outdated and are rebuilt when syncing. Its interface is available in English (Settings → Sprache / Language).
+wishlist, building and transferring. You tick per song which device it should be on – **the tick is the order**:
+StarDex builds, transfers, replaces and removes by itself, in a queue per device. What only you can do (close
+SingStar, install a PS4 package, start the PS3 transfer) is shown on the device card with the matching button.
+Whether the copy on a device is current is checked on the device; newer versions on the PC are taken over by
+themselves. Its interface is available in English (Settings → Sprache / Language).
 Details in [manager/README.md](manager/README.md) (German).
 
 ### How the conversion works
@@ -47,15 +49,15 @@ Own songs in the song list of SingStar on the PS4:
 
 ![SingStar PS4 with own songs](docs/screenshots/ps4-songliste.png)
 
-Song manager – library with device cards, selection per device (tick and state) and sync:
+Song manager – library with device cards, selection per device (tick and state), sync and marked songs:
 
 ![Song manager: library](docs/screenshots/manager-bibliothek.png)
 
-| Sync preview: add, replace, remove |
+| Sync preview: outdated versions are replaced only if you choose so |
 |---|
 | ![Sync preview](docs/screenshots/manager-abgleich.png) |
 
-| Song details with preview and timing | Issues (automatic problem list) |
+| Song details: versions per device and “Now onto …” | Issues: errors and warnings, with what to do per group |
 |---|---|
 | ![Song details](docs/screenshots/manager-song-detail.png) | ![Issues](docs/screenshots/manager-baustellen.png) |
 

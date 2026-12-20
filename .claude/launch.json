@@ -9,6 +9,15 @@
         "--no-browser"
       ],
       "port": 5077
+    },
+    {
+      "name": "stardex-test",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "manager/app.py",
+        "--no-browser"
+      ],
+      "port": 5078
     }
   ]
 }

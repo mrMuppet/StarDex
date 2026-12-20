@@ -20,6 +20,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import consoles
+import engine
 import library
 import ps3versions
 import store
@@ -366,6 +367,13 @@ class PS3WriteJob(consoles.Job):
                 skipped += 1
                 continue
             self._stor(ftp, remote, local)
+        fp = engine.pc_fp_ps3(d, fresh=True)  # check what arrived; it is the fingerprint of the PS3's copy (engine.py)
+        for n, size in (fp or {}).items():
+            got = remote_size(f"{EXPORT}/{pid}/{n}")
+            if got != size:
+                raise RuntimeError(f"{pid} {n}: auf der PS3 {got} Bytes statt {size}")
+        if fp:
+            engine.record(cid, library.songid.ps4_id(pid), fp)
         self.log.append(f"{cname} {pid}: Dateien hochgeladen" + (f" ({skipped} schon vorhanden)" if skipped else ""))
 
     def _lists(self, cid: str, ftp, entries: list[dict]) -> None:
@@ -456,6 +464,7 @@ class PS3RemoveJob(consoles.Job):
                 if not w["consoles"]:
                     written.pop(str(pid))
         store.save("ps3_written", written)
+        engine.forget(self.cid, [library.songid.ps4_id(p) for p in pids])
         store.log("ps3-remove", f"{len(pids)} Songs von {cname} entfernt (SingStar neu starten)",
                   songs=sorted(pids), console=self.cid)
         try:

@@ -2,6 +2,7 @@
 
   python manager/app.py            (or manager/start.bat)
 """
+import hashlib
 import json
 import os
 import re
@@ -41,6 +42,7 @@ import lyrics
 import mediacheck
 import mister
 import ps3versions
+import engine
 import ps4names
 import pull
 import ps3write
@@ -88,6 +90,7 @@ def songs() -> dict[int, dict]:
 def reload_pc():
     with lock:
         state["songs"] = None
+        engine.clear_cache()
     songs()
 
 
@@ -147,6 +150,7 @@ def merged() -> list[dict]:
         row["sources"] = sorted(s["sources"])
         row["duet"] = s.get("duet")
         row["cover"] = covers.available(s)
+        row["cover_v"] = cover_version(s) if row["cover"] else ""
         row["new"] = s["id"] < 0
         p = s["pkg"]
         row["pkg"] = {"source": p["source"], "mb": p["mb"], "name": Path(p["file"]).name} if p else None
@@ -234,8 +238,29 @@ def add_cells(rows: list[dict], cons: list[tuple[dict, dict]]):
     want = {cid: set(sel.get(cid, [])) for cid in types}
     repl = store.load("ps4_replace", {})
     ps3_written = store.load("ps3_written", {})
+    ps3_dir = Path(ps3versions.settings()["dir"])  # kept PS3 versions: built after the last transfer -> outdated
     ss = songs()
+    auto_new(rows, want)
+    fps = {cid: engine.fingerprints(cid) for cid in types if types[cid] == "ps3"}
+    sizes = {cid: (consoles.load(cid) or {}).get("sizes") or {} for cid in types if types[cid] == "ps4"}
     misters = {c["id"]: (mister.profile(c), store.load(f"mister_{c['id']}", {})) for c in active if c["type"] == "mister"}
+    names = {c["id"]: c["name"] for c in active}
+
+    def outdated(cid: str, r: dict) -> str | None:
+        """Why the device's copy is old although the version on the PC is current (engine: fingerprints)."""
+        s = ss.get(r["id"])
+        if not s:
+            return None
+        if cid in misters:
+            return mister.profile_stale(misters[cid][1].get(str(r["id"])), misters[cid][0])
+        if types[cid] == "ps4":
+            return engine.ps4_outdated(sizes[cid].get(s.get("label") or ""), s, names[cid])
+        dev = fps[cid].get(str(r["id"]))
+        kept = ps3_dir / str(s.get("ps3_id")) if s.get("ps3_id") else None
+        pc = engine.pc_fp_ps3(kept)
+        if dev and pc:  # sent with a fingerprint: that decides
+            return engine.outdated(dev, pc, f"der {names[cid]}")
+        return sync.ps3_outdated(s, ps3_written, ps3_dir)  # sent before fingerprints, or never by StarDex
     for r in rows:
         cells = {}
         for cid in types:
@@ -249,13 +274,35 @@ def add_cells(rows: list[dict], cons: list[tuple[dict, dict]]):
                      "why": "noch nicht umgewandelt – bekommt erst beim Bau des PS4-Pakets eine Song-ID"}
             else:
                 c = sync.cell(on, (r.get("fmt") or {}).get(types[cid]), r["id"] in repl.get(cid, []),
-                              mister.profile_stale(misters[cid][1].get(str(r["id"])), misters[cid][0])
-                              if cid in misters else sync.ps3_outdated(ss[r["id"]], ps3_written)
-                              if types[cid] == "ps3" and r["id"] in ss else None)
+                              outdated(cid, r))
             c["want"] = r["id"] in want[cid]
             c["k"] = sync.state(c, c["want"])
+            c["s"] = engine.state(c, c["want"])
+            if on in sync.WAIT and c["s"] == "todo":
+                c["why"] = c.get("why") or engine.WAIT_TODO.get(on, "")
             cells[cid] = c
         r["cells"] = cells
+
+
+def auto_new(rows: list[dict], want: dict[str, set]):
+    """Rule "Neue Songs automatisch auf" (settings auto_new: [console ids]): a song id never seen before gets ticked
+    for these devices. The first run only remembers the ids there are (nothing existing changes)."""
+    known = store.load("known_ids", None)
+    ids = [r["id"] for r in rows if r["id"] > 0 and not r.get("only_console")]
+    if known is None:
+        store.save("known_ids", ids)
+        return
+    seen = set(known)
+    new = [i for i in ids if i not in seen]
+    if not new:
+        return
+    targets = [c for c in store.load("settings", {}).get("auto_new", []) if c in want]
+    for cid in targets:
+        sync.set_want(cid, new, True)
+        want[cid] |= set(new)
+    store.save("known_ids", known + new)
+    if targets:
+        store.log("sync", f"{len(new)} neue Songs automatisch ausgewählt für " + ", ".join(consoles.name(cfg, c) for c in targets))
 
 
 @app.get("/")
@@ -370,7 +417,7 @@ def api_scan(console):
         return jsonify(ok=False, error=f"{type(e).__name__}: {e}"), 502
 
 
-@app.get("/api/song/<int:sid>")
+@app.get("/api/song/<int(signed=True):sid>")
 def api_song(sid):
     s = song_or_404(sid)
     d = {k: v for k, v in s.items() if k != "key"}
@@ -382,13 +429,43 @@ def api_song(sid):
         d["media"].append("pkg")  # unpacked only when played
     d["charts"] = userdata.charts(sid, console_ids())
     d["usable"] = sources.usable(s)
+    if s.get("usdb"):
+        d["usdb"] = {**s["usdb"], "own_video": usdbdl.own_videos().get(str(s["usdb"].get("id")))}
     return jsonify(d)
 
 
-@app.get("/api/cover/<int:sid>")
+@app.post("/api/usdb/video")
+def api_usdb_video():
+    """Own video for a USDB song: {"usdb": id, "url": YouTube link/id or "" (back to USDB's link)}. Only saved –
+    the page then loads the song again (/api/usdb/download with force)."""
+    b = request.get_json(force=True)
+    if not str(b.get("usdb", "")).isdigit():
+        return jsonify(ok=False, error="USDB-ID fehlt"), 400
+    raw = (b.get("url") or "").strip()
+    url = usdbdl.clean_video_url(raw) if raw else None
+    if raw and not url:
+        return jsonify(ok=False, error="Keine gültige Adresse – YouTube-Link (oder Video-ID) eintragen"), 400
+    usdbdl.set_own_video(int(b["usdb"]), url)
+    store.log("usdb", f"USDB {b['usdb']}: " + (f"eigenes Video {url}" if url else "wieder das Video von USDB"))
+    return jsonify(ok=True, url=url)
+
+
+def cover_version(s: dict) -> str:
+    """Part of the cover's URL that changes with the picture: new UltraStar songs share temporary ids (-1, -2 …) that
+    move to another song once one is built, and a USDB update brings a new cover under the same id – without it the
+    browser kept showing the old picture for a day (Arcade Fire showed the cover of "Troy", 21.12.)."""
+    us = s["sources"].get("ultrastar", {}).get("cover")
+    if not us:
+        return str(s["id"])
+    sig = (sources.signature(s, "ultrastar") or {}).get(Path(us).name) or []  # cached per library build
+    return hashlib.sha1(f"{us}|{sig}".encode("utf-8")).hexdigest()[:10]
+
+
+@app.get("/api/cover/<int(signed=True):sid>")
 def api_cover(sid):
     c = covers.cover(song_or_404(sid))
-    return send_file(c, max_age=86400) if c else abort(404)
+    # temporary ids (new songs) belong to another song tomorrow: never keep those
+    return send_file(c, max_age=86400 if sid > 0 else 0) if c else abort(404)
 
 
 def media_path(s: dict, kind: str) -> Path | None:
@@ -453,13 +530,13 @@ def media_dir(s: dict, kind: str, extract: bool = True) -> Path | None:
 mister.extract_pkg = lambda s: media_dir(s, "pkg")  # SingStar songs only in our PS4 package (PS2 discs)
 
 
-@app.get("/api/media/<int:sid>/<kind>")
+@app.get("/api/media/<int(signed=True):sid>/<kind>")
 def api_media(sid, kind):
     p = media_path(song_or_404(sid), kind)
     return send_file(p, conditional=True) if p else abort(404)
 
 
-@app.get("/api/lyrics/<int:sid>/<kind>")
+@app.get("/api/lyrics/<int(signed=True):sid>/<kind>")
 def api_lyrics(sid, kind):
     s = song_or_404(sid)
     if kind == "us" and s["sources"].get("ultrastar", {}).get("txt"):
@@ -476,7 +553,7 @@ EDITABLE = {"artist": "ARTIST", "title": "TITLE", "year": "YEAR", "genre": "GENR
             "gap": "GAP", "videogap": "VIDEOGAP"}
 
 
-@app.post("/api/song/<int:sid>/edit")
+@app.post("/api/song/<int(signed=True):sid>/edit")
 def api_edit(sid):
     s = song_or_404(sid)
     us = s["sources"].get("ultrastar", {})
@@ -555,94 +632,39 @@ def start_build(items: list, title: str | None = None, targets: list[str] | None
 
 
 def rollout(ids: list[int], cids: list[str], why: str = "") -> list[int]:
-    """Replace songs that changed (e.g. new USDB version, freshly built) on the consoles that have them:
-    PS3 / MiSTer: transfer again (now if online, else noted, see deploy); PS4 with disc pack: the pack is built again
-    on the next sync; PS4 with PKG: noted in ps4_replace, replaced on request (SingStar must be closed for that)."""
-    ss, jobs = songs(), []
-    repl = store.load("ps4_replace", {})
+    """Songs that changed (new USDB version, rebuilt): nothing to note any more – the devices that have them see the
+    newer version on the PC (engine.py) and their runners replace them."""
     for cid in cids:
-        try:
-            c = consoles.get(cfg, cid)
-        except KeyError:
-            continue
-        d = consoles.load(cid) or {}
-        if c["type"] == "ps4" and c.get("install") == "disc":
-            st = discpack.state(cid)
-            keep = [i for i in st["uploaded"] if i not in ids]
-            if len(keep) != len(st["uploaded"]):
-                n = len(st["uploaded"]) - len(keep)
-                st["uploaded"] = keep
-                discpack.save_state(cid, st)
-                store.log("deploy", f"{c['name']}: {n} aktualisierte Songs – Disc-Pack wird neu gebaut ({why})", console=cid)
-        elif c["type"] == "ps4":
-            inst = [i for i in ids if i in ss and ss[i]["pkg"] and str(i) in d.get("installed", {})]
-            if inst:
-                repl[cid] = list(dict.fromkeys(repl.get(cid, []) + inst))
-                store.log("deploy", f"{c['name']}: {len(inst)} aktualisierte Pakete zum Ersetzen vorgemerkt ({why}) – "
-                                    "SingStar schließen, dann „Konsolen & Verlauf“ → „Vorgemerkte ersetzen“", console=cid)
-        elif c["type"] == "ps3":
-            on = [i for i in ids if i in ss and ss[i].get("ps3_id") in set(d.get("dirs", []))]
-            jobs += deploy(on, [cid], why) if on else []
-        elif c["type"] == "mister":
-            have = set(d.get("folders", []))
-            on = [i for i in ids if i in ss and mister.folder_name(ss[i]) in have]
-            jobs += deploy(on, [cid], why) if on else []
-    store.save("ps4_replace", repl)
-    return jobs
+        if cid in console_ids():
+            engine.Runner.get(EngineCtx, cid).kick()
+    return []
 
 
-def start_deploy(cid: str, ids: list[int]) -> int | None:
-    c, ss = consoles.get(cfg, cid), songs()
-    if c["type"] == "mister":
-        items = [ss[i] for i in ids if i in ss and mister.source(ss[i])]
-        if not items:
-            return None
-        job = mister.ExportJob(cfg, cid, items)
-        job.library = ss
-        job.after = reload_pc
-        return job.start().id
-    if c["type"] == "ps4":
-        files = [ss[i]["pkg"]["file"] for i in ids if i in ss and ss[i]["pkg"]]
-        return consoles.UploadJob(cfg, files, cid).start().id if files else None
-    items = [ss[i] for i in ids if i in ss and ps3write.ps3_source(ss[i])]
-    if not items:
-        return None
-    job = ps3write.PS3WriteJob(cfg, items, [cid])
-    job.after = reload_pc
-    return job.start().id
+def resolve_ids(ids: list[int]) -> list[int]:
+    """New UltraStar songs carry a temporary negative id until their first build; after it they have their own."""
+    if all(i > 0 for i in ids):
+        return ids
+    old = {s["id"]: s for s in (state["songs"] or {}).values()}
+    reg = library.song_ids(cfg)
+    out = []
+    for i in ids:
+        if i > 0:
+            out.append(i)
+        elif (name := ((old.get(i) or {}).get("sources", {}).get("ultrastar") or {}).get("name")) and reg.get(name):
+            out.append(reg[name])
+    return out
 
 
 def deploy(ids: list[int], cids: list[str], why: str = "") -> list[int]:
-    """Bring songs onto the chosen consoles right after adding them (disc import, USDB): PS4 with PKG -> upload to
-    /data/pkg, PS4 with disc pack -> into its song list (uploaded when SingStar runs), PS3 -> transfer.
-    Consoles that are offline get the songs noted in data/deploy_pending.json and receive them when online."""
-    ss, jobs = songs(), []
-    pend = store.load("deploy_pending", {})
+    """Bring songs onto the chosen devices (disc import, USDB, "Jetzt auf …"): tick them; the runners do the rest."""
+    ids = [i for i in resolve_ids(ids) if i > 0]
     for cid in cids:
-        try:
-            c = consoles.get(cfg, cid)
-        except KeyError:
+        if cid not in console_ids() or not ids:
             continue
-        want = [i for i in ids if i in ss and (ss[i]["pkg"] if c["type"] == "ps4" else mister.source(ss[i])
-                                                if c["type"] == "mister" else ps3write.ps3_source(ss[i]))]
-        if not want:
-            continue
-        if c["type"] == "ps4" and c.get("install") == "disc":
-            st = discpack.state(cid)
-            st["songs"] = list(dict.fromkeys(st["songs"] + want))
-            discpack.save_state(cid, st)
-            store.log("deploy", f"{c['name']}: {len(want)} neue Songs fürs Disc-Pack vorgemerkt ({why})", console=cid)
-        elif consoles.online.get(cid) and not deploy_busy(cid):
-            j = start_deploy(cid, want)
-            if j:
-                jobs.append(j)
-        else:
-            pend[cid] = list(dict.fromkeys(pend.get(cid, []) + want))
-            store.log("deploy", f"{c['name']}: {len(want)} neue Songs vorgemerkt ({why}) – "
-                                + ("übertragen über „Konsolen & Verlauf“ → „Vorgemerkte übertragen“" if c["type"] in ("ps3", "mister")
-                                   else "werden übertragen, sobald die Konsole online ist"), console=cid)
-    store.save("deploy_pending", pend)
-    return jobs
+        sync.set_want(cid, ids, True)
+        store.log("deploy", f"{consoles.name(cfg, cid)}: {len(ids)} Songs ausgewählt ({why})", console=cid)
+        engine.Runner.get(EngineCtx, cid).kick()
+    return []
 
 
 def deploy_busy(cid: str) -> bool:
@@ -650,35 +672,14 @@ def deploy_busy(cid: str) -> bool:
                for j in consoles.Job.all.values())
 
 
-def deploy_tick(cid: str):
-    """Monitor round, console online: transfer songs that were noted while it was off."""
+def migrate_pending():
+    """Songs noted for a device by the old way (deploy_pending.json) become ticks, once."""
     pend = store.load("deploy_pending", {})
-    if not pend.get(cid) or deploy_busy(cid) or consoles.get(cfg, cid)["type"] in ("ps3", "mister"):
-        return  # PS3/MiSTer: only on request ("Vorgemerkte übertragen"), it may be in use for singing
-    ids = pend.pop(cid)
-    store.save("deploy_pending", pend)
-    store.log("deploy", f"{consoles.name(cfg, cid)} ist online: {len(ids)} vorgemerkte Songs werden übertragen",
-              console=cid)
-    start_deploy(cid, ids)
-
-
-consoles.on_tick.append(deploy_tick)
-
-
-@app.post("/api/deploy/run")
-def api_deploy_run():
-    """Transfer the songs noted for a console now (PS3: only this way, never automatically)."""
-    cid = request.get_json(force=True).get("console")
-    if cid not in console_ids():
-        abort(404)
-    pend = store.load("deploy_pending", {})
-    ids = pend.pop(cid, [])
-    if not ids:
-        return jsonify(ok=False, error="Nichts vorgemerkt"), 400
-    if deploy_busy(cid):
-        return jsonify(ok=False, error="Für diese Konsole läuft schon ein Auftrag"), 409
-    store.save("deploy_pending", pend)
-    return jsonify(ok=True, job=start_deploy(cid, ids))
+    for cid, ids in pend.items():
+        if cid in console_ids() and ids:
+            sync.set_want(cid, ids, True)
+    if pend:
+        store.save("deploy_pending", {})
 
 
 @app.post("/api/sync/want")
@@ -689,7 +690,9 @@ def api_sync_want():
     if cid not in console_ids():
         abort(404)
     ids = [int(i) for i in b.get("ids", []) if isinstance(i, int) or str(i).isdigit()]
-    return jsonify(ok=True, count=sync.set_want(cid, [i for i in ids if i > 0], bool(b.get("on"))))
+    n = sync.set_want(cid, [i for i in ids if i > 0], bool(b.get("on")))
+    engine.Runner.get(EngineCtx, cid).kick()  # a tick is an order: the device's runner takes it up
+    return jsonify(ok=True, count=n)
 
 
 @app.post("/api/sync/ask")
@@ -702,145 +705,231 @@ def api_sync_ask():
     return jsonify(ok=True)
 
 
-def sync_plan(cid: str, rows: list[dict] | None = None) -> dict[str, list[dict]]:
-    """Rows to add (also: last transfer failed), replace (outdated) and remove (unticked, still there)."""
-    out = {"add": [], "replace": [], "remove": []}
-    for r in rows if rows is not None else merged():
-        k = (r.get("cells") or {}).get(cid, {}).get("k")
-        if k in ("missing", "problem"):
-            out["add"].append(r)
-        elif k == "stale":
-            out["replace"].append(r)
-        elif k == "extra":
-            out["remove"].append(r)
-    return out
+# ---------------------------------------------------------------- Abgleich-Motor (manager/engine.py)
+def _sel(rows: list[dict], cid: str, st: str, ss: dict | None = None) -> list[dict]:
+    return [r for r in rows if (r.get("cells") or {}).get(cid, {}).get("s") == st and (ss is None or r["id"] in ss)]
 
 
-def chain(first: consoles.Job, second: consoles.Job):
-    """Start second once first has finished (also after an error), shown in the UI as its next job."""
-    first.next = second.id
-
-    def go():
-        while not first.finished:
-            time.sleep(1)
-        second.start()
-    threading.Thread(target=go, daemon=True).start()
+def _job_errors(errs: list[str], what: str):
+    if errs:
+        raise RuntimeError(f"{what}: {errs[0]}" + (f" (+{len(errs) - 1} weitere)" if len(errs) > 1 else ""))
 
 
-def sync_console(cid: str, remove: bool, rows: list[dict], replace: bool = True) -> tuple[list[int], list[str]]:
-    """Bring one console to the ticked state with the existing jobs. Returns (job ids, notes for the user).
-    replace=False: leave outdated songs on the console as they are (rebuilding hundreds of PS4 packages takes hours)."""
+def engine_run(cid: str, rows: list[dict], runner: engine.Runner) -> dict | None:
+    """One round for one device: do the next thing that can be done; None = something was done (look again),
+    else the waiting state {"kind", "text"[, "action"]} for the queue."""
     c, ss = consoles.get(cfg, cid), songs()
-    name, kind = c["name"], c["type"]
-    p = sync_plan(cid, rows)
-    add = [r for r in p["add"] if r["id"] in ss]
-    rep = [r for r in p["replace"] if r["id"] in ss] if replace else []
-    rem = p["remove"] if remove else []
-    if not (add or rep or rem):
-        return [], []
-    if deploy_busy(cid):
-        return [], [f"{name}: es läuft schon ein Auftrag – danach noch einmal abgleichen"]
-    store.log("sync", f"{name}: Abgleichen – {len(add)} hinzufügen, {len(rep)} ersetzen, {len(rem)} entfernen",
-              console=cid)
-    jobs, notes = [], []
-    if kind == "ps4":
-        built = lambda rs: [(ss[r["id"]], src) for r in rs if (src := best_source(ss[r["id"]]))]  # noqa: E731
-        nopkg = built([r for r in add if not ss[r["id"]]["pkg"]])
-        ready = [r["id"] for r in add if ss[r["id"]]["pkg"]]
-        outdated = built([r for r in rep if (r.get("fmt") or {}).get("ps4", {}).get("state") in ("stale", "other")])
-        noted = [r["id"] for r in rep if r["id"] in store.load("ps4_replace", {}).get(cid, [])]
-        if c.get("install") == "disc":
-            st = discpack.state(cid)
-            gone = {r["id"] for r in rem}
-            st["songs"] = [i for i in st["songs"] if i not in gone] + [i for i in ready if i not in st["songs"]]
-            discpack.save_state(cid, st)
-        else:
-            if ready:
-                jobs += deploy(ready, [cid], "Abgleichen")
-            if noted:
-                if consoles.online.get(cid):
-                    job = consoles.ReplaceAllJob(cfg, [ss[i] for i in noted if ss[i]["pkg"]], cid)
-
-                    def done(sid, cid=cid):
-                        rp = store.load("ps4_replace", {})
-                        rp[cid] = [i for i in rp.get(cid, []) if i != sid]
-                        if not rp[cid]:
-                            rp.pop(cid)
-                        store.save("ps4_replace", rp)
-                    job.on_done, job.after = done, reload_pc
-                    jobs.append(job.start().id)
-                else:
-                    notes.append(f"{name} ist offline: {len(noted)} Pakete werden beim nächsten Abgleichen ersetzt")
-            pend = [r["pkg"]["name"] for r in rem if (r.get("on") or {}).get(cid) == "pending" and r.get("pkg")]
-            if pend:
-                try:
-                    consoles.delete_pending(cfg, pend, cid)
-                    consoles.scan(cfg, cid)
-                except Exception as e:  # noqa: BLE001
-                    notes.append(f"{name}: Pakete in /data/pkg nicht gelöscht: {e}")
-            inst = [r for r in rem if (r.get("on") or {}).get(cid) == "installed"]
-            if inst:
-                notes.append(f"{name}: {len(inst)} installierte Songs lassen sich nur in SingStar löschen "
-                             "(Einstellungen → Songs löschen): " + ", ".join(r["title"] for r in inst[:8])
-                             + (" …" if len(inst) > 8 else ""))
-        if nopkg:
-            jobs.append(start_build(nopkg, f"{name}: {len(nopkg)} PS4-Pakete bauen", [cid]).id)
-        if outdated:
-            jobs.append(start_build(outdated, f"{name}: {len(outdated)} veraltete Pakete neu bauen",
-                                    rollout_to=[cid]).id)
-            if c.get("install") != "disc":
-                notes.append(f"{name}: neu gebaute Pakete danach mit SingStar geschlossen noch einmal abgleichen "
-                             "(ersetzt sie auf der PS4)")
-        if c.get("install") == "disc" and discpack.pending(cid):
-            notes.append(f"{name}: das Disc-Pack wird übertragen, sobald die PS4 erreichbar ist – danach SingStar neu starten")
-        return jobs, notes
-    if not consoles.online.get(cid):
-        return [], [f"{name} ist nicht erreichbar – abgleichen, sobald sie online ist"]
-    if kind == "ps3":
-        items = [ss[r["id"]] for r in add + rep if ps3write.ps3_source(ss[r["id"]])]
+    todo, upd, rem = _sel(rows, cid, "todo", ss), _sel(rows, cid, "update", ss), _sel(rows, cid, "remove")
+    on = lambda r: (r.get("on") or {}).get(cid)  # noqa: E731
+    if c["type"] == "ps4":
+        return _run_ps4(c, ss, todo, upd, rem, on, runner)
+    if c["type"] == "ps3":
+        items = [ss[r["id"]] for r in todo + upd if ps3write.ps3_source(ss[r["id"]])]
         gone = [{"ps3_id": r["ps3_id"], "artist": r["artist"], "title": r["title"]} for r in rem if r.get("ps3_id")]
-        first = ps3write.PS3RemoveJob(cfg, cid, gone) if gone else None
-        second = ps3write.PS3WriteJob(cfg, items, [cid]) if items else None
-        notes.append(f"{name}: SingStar danach neu starten")
+        if gone:
+            runner.guard("remove", [g["ps3_id"] for g in gone])
+            _job_errors(runner.wait_job(ps3write.PS3RemoveJob(cfg, cid, gone)), "Entfernen")
+        if items:
+            items = items[:engine_batch(c)]
+            runner.guard("write", [s["id"] for s in items])
+            _job_errors(runner.wait_job(ps3write.PS3WriteJob(cfg, items, [cid])), "Übertragen")
+        reload_pc()
+        if not (gone or items):
+            return {"kind": "stuck", "text": "nichts davon lässt sich übertragen – Gründe beim Song"}
+        return None
+    items = [ss[r["id"]] for r in todo + upd if mister.source(ss[r["id"]])]  # MiSTer
+    gone = [ss[r["id"]] for r in rem if r["id"] in ss and mister.source(ss[r["id"]])]
+    if gone:
+        runner.guard("remove", [s["id"] for s in gone])
+        _job_errors(runner.wait_job(mister.RemoveJob(cfg, cid, gone, restart=not items)), "Entfernen")
+    if items:
+        runner.guard("write", [s["id"] for s in items])
+        job = mister.ExportJob(cfg, cid, items)
+        job.library = ss
+        _job_errors(runner.wait_job(job), "Übertragen")
+    reload_pc()
+    if not (gone or items):
+        return {"kind": "stuck", "text": "nichts davon lässt sich übertragen – Gründe beim Song"}
+    return None
+
+
+def engine_batch(c: dict) -> int:
+    """Songs per PS3 round: the song lists are written once per round, so a long transfer shows progress and an
+    interruption loses little."""
+    return 40
+
+
+def _run_ps4(c, ss, todo, upd, rem, on, runner) -> dict | None:
+    cid = c["id"]
+    if c.get("install") == "disc":  # disc pack: the pack is rebuilt and sent by its own job (auto_discpack)
+        st = discpack.state(cid)
+        gone = {r["id"] for r in rem}
+        want = [r["id"] for r in todo + upd]
+        new =[i for i in st["songs"] if i not in gone] + [i for i in want if i not in st["songs"]]
+        if new != st["songs"]:
+            st["songs"] = new
+            discpack.save_state(cid, st)
+        return {"kind": "disc", "text": "das Disc-Pack wird übertragen, sobald SingStar läuft – danach SingStar neu starten"}
+    # 1. build what has no package or an outdated one
+    build = [(ss[r["id"]], src) for r in todo + upd
+             if (not ss[r["id"]]["pkg"] or (r.get("fmt") or {}).get("ps4", {}).get("state") in ("stale", "other"))
+             and (src := best_source(ss[r["id"]]))]
+    if build:
+        runner.guard("build", [s["id"] for s, _ in build])
+        _job_errors(runner.wait_job(consoles.BuildJob(cfg, build, f"{c['name']}: {len(build)} Pakete bauen")),
+                    "Pakete bauen")
+        reload_pc()
+        return None
+    # 2. new songs: package to /data/pkg (the PS4 installs it with the GoldHEN package installer)
+    up = [ss[r["id"]]["pkg"]["file"] for r in todo if on(r) not in ("pending", "installed") and ss[r["id"]]["pkg"]]
+    if up:
+        runner.guard("upload", up)
+        _job_errors(runner.wait_job(consoles.UploadJob(cfg, up, cid)), "Hochladen")
+        consoles.scan(cfg, cid)
+        return None
+    # 3. unticked packages still waiting in /data/pkg: delete
+    pend = [r["pkg"]["name"] for r in rem if on(r) == "pending" and r.get("pkg")]
+    if pend:
+        consoles.delete_pending(cfg, pend, cid)
+        consoles.scan(cfg, cid)
+        return None
+    # 4. installed packages with a newer version on the PC: overwrite ac.pkg, only with SingStar closed
+    repl = [ss[r["id"]] for r in upd if on(r) == "installed" and ss[r["id"]]["pkg"]]
+    if repl:
+        running = engine.ps4_running(c["host"])
+        if running == engine.TITLE or (running is False and not runner.started):
+            return {"kind": "singstar", "text": f"{len(repl)} Songs warten aufs Ersetzen – dafür muss SingStar beendet sein",
+                    "action": "close_singstar" if engine.can_close_singstar() else "start"}
+        runner.guard("replace", [s["id"] for s in repl])
+        job = consoles.ReplaceAllJob(cfg, repl, cid)
+
+        def done(sid, cid=cid):
+            rp = store.load("ps4_replace", {})
+            if sid in rp.get(cid, []):
+                rp[cid] = [i for i in rp[cid] if i != sid]
+                store.save("ps4_replace", {k: v for k, v in rp.items() if v})
+        job.on_done = done
+        _job_errors(runner.wait_job(job), "Ersetzen")
+        consoles.scan(cfg, cid)
+        reload_pc()
+        return None
+    # 5. what only the user can do
+    waiting = [r for r in todo if on(r) == "pending"]
+    inst = [r for r in rem if on(r) == "installed"]
+    parts = []
+    if waiting:
+        parts.append(f"{len(waiting)} neue Pakete liegen bereit – auf der PS4 im GoldHEN-Paket-Installer installieren")
+    if inst:
+        parts.append(f"{len(inst)} Songs lassen sich nur in SingStar löschen (Einstellungen → Songs löschen): "
+                     + ", ".join(r["title"] for r in inst[:5]) + (" …" if len(inst) > 5 else ""))
+    if parts:
+        return {"kind": "user", "text": " · ".join(parts)}
+    return {"kind": "stuck", "text": "nichts davon lässt sich übertragen – Gründe beim Song"}
+
+
+class EngineCtx:
+    """What engine.Runner needs from the app."""
+    @staticmethod
+    def rows(cid):
+        return merged()
+
+    @staticmethod
+    def run(cid, rows, runner):
+        return engine_run(cid, rows, runner)
+
+    @staticmethod
+    def online(cid):
+        return bool(consoles.online.get(cid))
+
+    @staticmethod
+    def busy(cid):
+        return deploy_busy(cid)
+
+    @staticmethod
+    def name(cid):
+        return consoles.name(cfg, cid)
+
+    @staticmethod
+    def mode(cid):
+        try:
+            return engine.settings_mode(consoles.get(cfg, cid))
+        except KeyError:
+            return "auto"
+
+
+def runners() -> list[engine.Runner]:
+    return [engine.Runner.get(EngineCtx, c["id"]) for c in consoles.active(cfg)]
+
+
+@app.get("/api/queue")
+def api_queue():
+    """Per device: the runner's state, counts per state and the first songs of each list (docs/ABGLEICH.md)."""
+    rows = merged()
+    out = []
+    for r in runners():
+        c = consoles.get(cfg, r.cid)
+        lists = {st: [{"id": x["id"], "artist": x["artist"], "title": x["title"],
+                       "why": x["cells"][r.cid].get("why", "") if st != "remove" else ""}
+                      for x in _sel(rows, r.cid, st)][:200]
+                 for st in ("todo", "update", "remove", "cannot")}
+        out.append({**r.state(), "name": c["name"], "type": c["type"], "online": bool(consoles.online.get(r.cid)),
+                    "counts": engine.counts(rows, r.cid), "lists": lists,
+                    "can_close_singstar": c["type"] == "ps4" and engine.can_close_singstar()})
+    return jsonify(devices=out, auto_new=store.load("settings", {}).get("auto_new", []))
+
+
+@app.post("/api/queue/<cid>/<action>")
+def api_queue_action(cid, action):
+    """start (manual device / confirm SingStar closed), pause, resume, retry, close_singstar."""
+    if cid not in console_ids():
+        abort(404)
+    r = engine.Runner.get(EngineCtx, cid)
+    if action == "start":
+        r.started, r.paused, r.retry_at = True, False, 0
+    elif action == "pause":
+        r.paused = True
+    elif action in ("resume", "retry"):
+        r.paused, r.retry_at = False, 0
+    elif action == "close_singstar":
+        ok, text = engine.close_singstar()
+        if not ok:
+            return jsonify(ok=False, error=text), 400
+        store.log("engine", f"{consoles.name(cfg, cid)}: SingStar beendet (Fernsteuerung)", console=cid)
+        time.sleep(3)
     else:
-        items = [ss[r["id"]] for r in add + rep if mister.source(ss[r["id"]])]
-        gone = [ss[r["id"]] for r in rem if r["id"] in ss and mister.source(ss[r["id"]])]
-        first = mister.RemoveJob(cfg, cid, gone, restart=not items) if gone else None
-        second = mister.ExportJob(cfg, cid, items) if items else None
-        if second:
-            second.library = ss
-    for j in (first, second):
-        if j:
-            j.after = reload_pc
-    if first and second:
-        jobs.append(first.start().id)
-        chain(first, second)
-    elif first or second:
-        jobs.append((first or second).start().id)
-    return jobs, notes
+        abort(404)
+    r.kick()
+    return jsonify(ok=True, state=r.state())
+
+
+@app.post("/api/queue/auto_new")
+def api_queue_auto_new():
+    """Rule "Neue Songs automatisch auf": {"consoles": [ids]}."""
+    ids = [c for c in request.get_json(force=True).get("consoles", []) if c in console_ids()]
+    st = store.load("settings", {})
+    st["auto_new"] = ids
+    store.save("settings", st)
+    return jsonify(ok=True, auto_new=ids)
 
 
 @app.post("/api/sync/run")
 def api_sync_run():
-    """Abgleichen: {"consoles": [...] (default: all read), "remove": bool (also delete unticked songs),
-    "replace": bool (default true: also replace outdated songs), "ids": [...] (optional: only these songs –
-    "Jetzt auf <Gerät>" for one song or the marked ones)}."""
+    """Kept for old pages: {"consoles": [...]} – starts those devices' runners now (manual devices included).
+    "ids" (only these songs): ticks them first."""
     b = request.get_json(force=True)
     active = [c["id"] for c in consoles.active(cfg)]
     cids = [c for c in (b.get("consoles") or active) if c in active]
-    rows = merged()
-    if b.get("ids") is not None:
-        only = {int(i) for i in b["ids"] if str(i).lstrip("-").isdigit()}
-        rows = [r for r in rows if r["id"] in only]
-    jobs, notes = [], []
+    ids = [int(i) for i in b.get("ids") or [] if str(i).isdigit()]
     for cid in cids:
-        j, n = sync_console(cid, bool(b.get("remove")), rows, bool(b.get("replace", True)))
-        jobs += j
-        notes += n
-    return jsonify(ok=True, jobs=jobs, notes=notes)
+        if ids:
+            sync.set_want(cid, ids, True)
+        r = engine.Runner.get(EngineCtx, cid)
+        r.started, r.paused, r.retry_at = True, False, 0
+        r.kick()
+    return jsonify(ok=True, jobs=[], notes=[])
 
 
-@app.post("/api/song/<int:sid>/source")
+@app.post("/api/song/<int(signed=True):sid>/source")
 def api_song_source(sid):
     """Choose the song's master source ({"source": key}, null = automatic). Every target uses it if it can."""
     s = song_or_404(sid)
@@ -854,7 +943,7 @@ def api_song_source(sid):
     return jsonify(ok=True)
 
 
-@app.post("/api/song/<int:sid>/rebuild")
+@app.post("/api/song/<int(signed=True):sid>/rebuild")
 def api_rebuild(sid):
     s = song_or_404(sid)
     src = best_source(s, request.get_json(force=True).get("source"))
@@ -999,7 +1088,7 @@ def targets(b: dict, kind: str) -> list[str]:
     return [c for c in want if c in ok] if want else ok
 
 
-@app.post("/api/song/<int:sid>/replace_ps4")
+@app.post("/api/song/<int(signed=True):sid>/replace_ps4")
 def api_replace(sid):
     s = song_or_404(sid)
     jobs = []
@@ -1710,6 +1799,11 @@ if __name__ == "__main__":
     settings_apply()
     port = int(os.environ.get("PORT") or cfg.get("http_port", 5077))  # PORT: set by preview tools
     consoles.monitor(cfg, interval=10)
+    migrate_pending()
+    runners()  # one runner per device (engine.py); new devices get theirs with /api/queue
+    consoles.on_tick.append(lambda cid: engine.Runner.all[cid].kick()
+                            if cid in engine.Runner.all and engine.Runner.all[cid].status.get("kind") == "offline"
+                            else None)  # came online: go on right away
     usdbupdates.background(cfg, on_found=reload_pc)
     threading.Thread(target=songs, daemon=True).start()
     if "--no-browser" not in sys.argv:

@@ -249,6 +249,12 @@ def scan_ps4(cfg: dict, cid: str = "ps4") -> dict:
         except Exception:  # noqa: BLE001
             songdb = False
         free = free_space_ftp(f, "/data")
+        sizes = {}  # size of every installed ac.pkg: is it the package on the PC? (engine.py fingerprints)
+        for label in installed.values():
+            try:
+                sizes[label] = f.size(f"{PS4_ADDCONT}/{label}/ac.pkg")
+            except ftplib.error_perm:
+                pass
         import startpatch
         nodialog = startpatch.status(f)
         try:
@@ -261,7 +267,7 @@ def scan_ps4(cfg: dict, cid: str = "ps4") -> dict:
     if bk:
         store.log("backup", f"{c['name']}: addcont.db gesichert ({bk})")
     r = save(cid, {"time": time.time(), "installed": installed, "pending": pending, "free": free,
-                   "songdb": songdb, "nodialog": nodialog})
+                   "songdb": songdb, "nodialog": nodialog, "sizes": sizes})
     _after_scan(cid)
     return r
 
@@ -582,9 +588,15 @@ class BuildJob(Job):
                     os.replace(keep, old)
                     self.log.append(f"altes Paket wiederhergestellt: {old.name}")
             import sources  # build.json per new package: source files at build time ("veraltet" later)
+            ids = library.song_ids(self.cfg) if src == "ultrastar" else {}
             for s in songs:
+                if s["id"] <= 0:  # new UltraStar song: the build gave it its id (song_ids.json)
+                    sid = ids.get((s["sources"].get("ultrastar") or {}).get("name"))
+                    if not sid:
+                        continue
+                    s = {**s, "id": sid, "label": library.songid.label_for(sid)}
                 pkg = out / "pkgs" / f"EP9000-CUSA00033_00-{s['label']}.pkg"
-                if s["id"] > 0 and pkg.exists() and pkg.stat().st_mtime >= started:
+                if pkg.exists() and pkg.stat().st_mtime >= started:
                     sources.write_build(sources.pkg_meta(pkg), s, src, "ps4")
             if p.returncode and not self.errors:
                 self.errors.append(f"Konverter beendet mit Code {p.returncode} (siehe Protokoll)")

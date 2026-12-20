@@ -303,7 +303,7 @@ const RULES = [
   [/^(.+) ist nicht erreichbar – abgleichen, sobald sie online ist$/, '$1 is not reachable – sync once it is online'],
   [/^(.+): es läuft schon ein Auftrag – danach noch einmal abgleichen$/, '$1: a task is already running – sync again afterwards'],
   [/^(.+): das Disc-Pack wird übertragen, sobald die PS4 erreichbar ist – danach SingStar neu starten$/, '$1: the disc pack is transferred as soon as the PS4 is reachable – restart SingStar afterwards'],
-  [/^(.+): neu gebaute Pakete danach mit SingStar geschlossen noch einmal abgleichen \(ersetzt sie auf der PS4\)$/, '$1: once rebuilt, sync again with SingStar closed (replaces them on the PS4)'],
+  [/^(.+): Die Pakete werden jetzt neu gebaut \(dauert länger\)\. Danach SingStar beenden und unter „Konsolen & Verlauf“ auf „Vorgemerkte ersetzen“ klicken\.$/, '$1: The packages are being rebuilt now (takes a while). Afterwards close SingStar and click “Replace queued” under “Consoles & history”.'],
   [/^(.+): (\d+) installierte Songs lassen sich nur in SingStar löschen \(Einstellungen → Songs löschen\): (.+)$/, '$1: $2 installed songs can only be deleted in SingStar (Settings → Delete songs): $3'],
   [/^(.+) ist offline: (\d+) Pakete werden beim nächsten Abgleichen ersetzt$/, '$1 is offline: $2 packages are replaced with the next sync'],
   [/^(.+): Pakete in \/data\/pkg nicht gelöscht: (.+)$/, '$1: packages in /data/pkg not deleted: $2'],

@@ -29,9 +29,11 @@ Dazu kommt der **MiSTer** mit dem Karaoke-Core StarCore: UltraStar-Songs werden 
 (MPEG-1-Video 640×360 in zwei Bitraten-Profilen, Audio nur wenn nötig) und per FTP übertragen.
 
 Der **Song-Manager** (`manager/`, Web-App) verwaltet alle Konsolen gleichzeitig: Bibliothek, Problemliste,
-Disc-Import, USDB-Wunschliste, Bauen und Übertragen. Je Song hakst du an, auf welches Gerät er soll; **„Abgleichen“**
-zeigt vorher, was hinzukommt, ersetzt oder entfernt wird, und erledigt den Rest. Fassungen, die mit älteren
-Einstellungen oder einer älteren StarDex-Version gebaut wurden, erscheinen als veraltet und werden dabei neu gebaut.
+Disc-Import, USDB-Wunschliste, Bauen und Übertragen. Je Song hakst du an, auf welches Gerät er soll – **das Häkchen
+ist der Auftrag**: StarDex baut, überträgt, ersetzt und entfernt selbst, je Gerät in einer Warteschlange. Was nur du
+tun kannst (SingStar beenden, ein PS4-Paket installieren, die PS3-Übertragung starten), zeigt die Gerätekarte mit dem
+passenden Knopf. Ob die Kopie auf dem Gerät aktuell ist, prüft StarDex auf dem Gerät nach; neuere Fassungen am PC
+werden von selbst übernommen. Entwurf: [docs/ABGLEICH.md](docs/ABGLEICH.md).
 Details in [manager/README.md](manager/README.md).
 
 ### Wie die Konvertierung aufgebaut ist
@@ -47,15 +49,15 @@ Eigene Songs in der Songliste von SingStar auf der PS4:
 
 ![SingStar PS4 mit eigenen Songs](docs/screenshots/ps4-songliste.png)
 
-Song-Manager – Bibliothek mit Gerätekarten, Auswahl je Gerät (Häkchen und Zustand) und Abgleichen:
+Song-Manager – Bibliothek mit Gerätekarten, Auswahl je Gerät (Häkchen und Zustand), Abgleichen und markierten Songs:
 
 ![Song-Manager: Bibliothek](docs/screenshots/manager-bibliothek.png)
 
-| Abgleich-Vorschau: hinzufügen, ersetzen, entfernen |
+| Abgleich-Vorschau: veraltete Fassungen nur auf Wunsch ersetzen |
 |---|
 | ![Abgleich-Vorschau](docs/screenshots/manager-abgleich.png) |
 
-| Song-Details mit Vorschau und Timing | Baustellen (automatische Problemliste) |
+| Song-Details: Fassungen je Gerät und „Jetzt auf …“ | Baustellen: Fehler und Warnungen, je Gruppe was zu tun ist |
 |---|---|
 | ![Song-Details](docs/screenshots/manager-song-detail.png) | ![Baustellen](docs/screenshots/manager-baustellen.png) |
 

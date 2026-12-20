@@ -13,6 +13,34 @@ import local_config  # noqa: E402  (tools/, on sys.path via library)
 import store
 
 WORKER = local_config.path("usdb_worker")  # optional: UltraStarWorker folder
+YT_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+YT_URL = re.compile(r"(?:youtube(?:-nocookie)?\.com/(?:watch\?(?:.*&)?v=|embed/|shorts/|live/)|youtu\.be/)([A-Za-z0-9_-]{11})")
+
+
+def own_videos() -> dict[str, str]:
+    """Own video per USDB song ({usdb id: URL}), e.g. when the video linked on USDB is blocked. Used by every
+    download of that song (also USDB updates) before the USDB links."""
+    return store.load("usdb_video", {})
+
+
+def clean_video_url(url: str) -> str | None:
+    """A YouTube link or id -> https://www.youtube.com/watch?v=<id>; other http(s) links stay; None = not usable."""
+    url = (url or "").strip()
+    if YT_ID.match(url):
+        return f"https://www.youtube.com/watch?v={url}"
+    m = YT_URL.search(url)
+    if m:
+        return f"https://www.youtube.com/watch?v={m.group(1)}"
+    return url if re.match(r"^https?://\S+$", url) else None
+
+
+def set_own_video(usdb_id: int, url: str | None):
+    d = own_videos()
+    if url:
+        d[str(usdb_id)] = url
+    else:
+        d.pop(str(usdb_id), None)
+    store.save("usdb_video", d)
 
 
 def worker_python() -> Path:
@@ -51,6 +79,10 @@ class USDBDownloadJob(consoles.Job):
             cmd.append("--no-video")
         if self.force:  # new USDB version: load again although the song is there
             cmd.append("--force")
+        own = own_videos()
+        for i in self.ids:
+            if own.get(str(i)):
+                cmd += ["--video-url", f"{i}={own[str(i)]}"]
         env = {**os.environ, "USDB_USER": sec["usdb_user"], "USDB_PASS": sec["usdb_pass"],
                "PYTHONIOENCODING": "utf-8"}
         self.current = "lädt …"

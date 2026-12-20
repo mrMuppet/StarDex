@@ -18,20 +18,27 @@ Lokale Web-App zum Verwalten einer eigenen SingStar-Songsammlung für **PS4** (C
   In der Spalte „Quelle“ ist der Master umrandet (★ = selbst gewählt), weitere Quellen sind blass.
 - Spalte „Fassungen“: je Ziel (PS4 / PS3 / MiSTer) der Stand am PC – ✓ gebaut bzw. passt schon, ↻ aus anderer
   Quelle als dem Master gebaut (neu bauen), ○ baubar, – nicht möglich; Tooltip mit Quelle und Grund. Filter „Fassungen“.
-- Weitere Spalten: Cover, Interpret, Titel, Edition, ID, wie oft gesungen.
-- **Auswahl je Gerät und Abgleichen** (`manager/sync.py`): je Konsole eine Spalte mit Häkchen „soll drauf sein“
-  und dem Zustand ○ fehlt · ✓ aktuell · ↻ veraltet · ◐ unterwegs (PS4: `/data/pkg` bzw. Disc-Pack) · ⚠ Problem ·
-  − abgewählt, noch drauf · · nicht möglich (Grund im Tooltip). Häkchen ändern nur die Auswahl
-  (`<bibliothek>/stardex/selection.json`). Jede aktive Konsole hat sofort ihre Spalte, auch vor dem ersten Lesen
-  (gilt dann als leer); beim ersten Lesen kommt dazu, was schon drauf ist – entfernt wird dadurch nichts.
-  Viele Konsolen: die Tabelle scrollt seitlich.
-  Viele auf einmal: Häkchen in der Spaltenüberschrift (alle angezeigten Songs) oder Songs markieren und unten
-  „+ drauf / − runter“. Gerätekarten zeigen Profil (Fassungen-Optionen), Zahlen und „Beim Verbinden fragen“;
-  „Geräte ausblenden“ in der Abgleich-Leiste blendet sie aus (merkt sich der Browser).
-  „Abgleichen …“ zeigt die Vorschau nach Art (+ hinzufügen, ~ neu bauen & ersetzen, − entfernen; Entfernen nur mit
-  eigenem Häkchen) und startet die vorhandenen Aufträge: PS4 bauen/hochladen/Disc-Pack/ersetzen (SingStar
-  geschlossen), PS3 übertragen/entfernen, MiSTer übertragen/entfernen. Installierte PKGs auf der PS4 lassen sich
-  nur in SingStar löschen. Schnellfilter: Zu tun, Fehlt, Veraltet, Wird entfernt, Probleme, Unterwegs.
+- Weitere Spalten: Cover, Interpret, Titel, wie oft gesungen. Edition, ID, Quelle und Fassungen stehen im Detail des Songs.
+- **Häkchen = Auftrag** (Abgleich-Motor `manager/engine.py`, Entwurf `docs/ABGLEICH.md`): je Gerät eine Spalte mit
+  Häkchen „soll drauf“ und genau einem Zustand: ✓ drauf und aktuell · ⏳ kommt drauf · ↻ wird aktualisiert (am PC
+  gibt es eine neuere Fassung) · − wird entfernt · ✕ geht nicht (Grund im Tooltip). Einen „Abgleichen“-Knopf gibt
+  es nicht mehr: je Gerät arbeitet ein Läufer die Änderungen selbst ab, mit den vorhandenen Aufträgen (PS4 bauen,
+  nach `/data/pkg` laden, installierte Pakete ersetzen; PS3 übertragen/entfernen; MiSTer übertragen/entfernen;
+  Disc-Pack). Neue Fassungen (USDB-Update, neue Tonbearbeitung) werden dabei von selbst übernommen.
+- **Ob die Kopie auf dem Gerät aktuell ist, wird nachgeprüft**, nicht aus Notizen geschlossen: PS4 – Größe jedes
+  installierten `ac.pkg` (beim Lesen) gegen das Paket am PC; PS3 – nach jeder Übertragung werden die Größen von
+  `video.mp4`, `preview.mp4`, `melody.xml` auf der PS3 geprüft und als Fingerabdruck gespeichert
+  (`<bibliothek>/stardex/device_<id>.json`); MiSTer – gesendete Fassung und Videoprofil.
+- **Gerätekarten** zeigen, was der Läufer gerade tut oder worauf er wartet, mit dem passenden Knopf:
+  aus (geht weiter, sobald das Gerät online ist) · „Starten“ (PS3 überträgt auf Knopfdruck, weil FTP beim Singen
+  stört; in den Einstellungen je Gerät `transfer`) · „SingStar beenden“ (PS4-Pakete ersetzen geht nur ohne
+  laufendes SingStar; mit Fernsteuerung `tools/dev/remote/ps4ctl` per Klick) · „wartet auf dich“ (neues Paket in
+  `/data/pkg` im GoldHEN-Installer installieren; installierte Songs nur in SingStar löschbar) · Fehler mit
+  automatischer Wiederholung nach 5, 15, 60 min · „Anhalten“/„Fortsetzen“ (bleibt über Neustarts).
+  Reiter „Geräte“: Warteschlange je Gerät mit den Songs jeder Gruppe und die Regel **„Neue Songs automatisch
+  auf“** (neue Song-IDs bekommen diese Häkchen von selbst).
+- Viele auf einmal: Häkchen in der Spaltenüberschrift (alle angezeigten Songs) oder Songs markieren und unten
+  „+ drauf / − runter“. Schnellfilter: Kommt drauf, Wird aktualisiert, Wird entfernt, Geht nicht.
 - **Editionen:** Herkunft jedes Songs, z. B. „SingStar ABBA (Europe)“. Sie wird aus Toolbox-Exporten, Disc-Seriennummern (PS3 `keys.db`, PS2 `SYSTEM.CNF`) oder „UltraStar“ / „Eigener Song“ ermittelt.
 - Suche, Sortierung und Filter: Quelle, Edition, Konsole, Favoriten (irgendwo / auf allen / je Konsole), schon gesungen
   oder nie gesungen, Duette, Fassungen. Die Auswahllisten liegen im Feld „Filter ▾“; aktive Filter stehen als Chips
@@ -47,12 +54,8 @@ Lokale Web-App zum Verwalten einer eigenen SingStar-Songsammlung für **PS4** (C
 - UltraStar-Songs bearbeiten: Interpret, Titel, Jahr, Genre, Sprache, GAP. Die alte `.txt` wird gesichert, die Song-ID bleibt.
 
 ### Auf die Geräte bringen
-- Häkchen je Gerät = „soll drauf sein“. Vier Reichweiten mit demselben Modell:
-  **ein Song** – im Detailfenster „Jetzt auf <Gerät>“ (anhaken und gleich übertragen, ohne Vorschau);
-  **markierte Songs** – in der Auswahlleiste „jetzt übertragen“; **ein Gerät** – „Abgleichen …“ in seiner Gerätekarte;
-  **alle Geräte** – „Alle abgleichen …“ im Balken. Die Gerätespalten bleiben bei schmalem Fenster am rechten Rand.
-- Veraltete Songs (bessere Fassung möglich) ersetzt der Abgleich nur, wenn man in der Vorschau „Veraltete neu bauen &
-  ersetzen“ ankreuzt (bei „Jetzt auf …“ ist es angekreuzt).
+- Häkchen setzen oder entfernen genügt; im Detailfenster „Auf <Gerät>“ hakt einen Song an. Alles Weitere zeigen die
+  Gerätekarten und der Reiter „Geräte“ (siehe oben).
 
 ### Baustellen und Dubletten
 - Zeigt zuerst nur Fehler und Warnungen (so viele Songs, wie der Reiter zählt), Hinweise über die Auswahl; je Gruppe steht dabei, was zu tun ist.
@@ -93,7 +96,7 @@ Lokale Web-App zum Verwalten einer eigenen SingStar-Songsammlung für **PS4** (C
   `data/secrets.json`) und Songordner (Standard `/media/fat/games/StarCore`). Übertragen wird wie bei PS3/PS4 per FTP.
 - **Alle Songs der Bibliothek**: UltraStar-Ordner direkt, SingStar-Songs (PS3-Bibliothek, PS3-Disc, PS2 über das
   PS4-Paket) werden zuerst ins UltraStar-Format umgewandelt (`tools/ss_to_us.py`, Ton und Bild aus `video.mp4`).
-  PS2-Songs ohne PS4-Paket zeigen „erst Paket bauen“. „Auf MiSTer übertragen“ wandelt am PC um (`tools/to_mister.py`) und überträgt:
+  PS2-Songs ohne PS4-Paket zeigen „erst Paket bauen“. „Jetzt auf MiSTer“ bzw. der Abgleich wandelt am PC um (`tools/to_mister.py`) und überträgt:
   Video immer als `<stem>.mister.mpg` (MPEG-1, 640×360, ≤ 30 fps, Bitrate nach Videoprofil), Audio unverändert, wenn es
   MP3/Ogg Vorbis ist, sonst `<stem>.mister.ogg`. Die `.txt` bleibt Byte für Byte gleich, das Originalvideo wird nicht
   übertragen. Optional Lautheit angleichen (−14 LUFS).
@@ -112,7 +115,7 @@ Lokale Web-App zum Verwalten einer eigenen SingStar-Songsammlung für **PS4** (C
 - „Vom MiSTer entfernen“ löscht die Song-Ordner auf dem MiSTer.
 
 ### PS3
-- „Auf PS3 übertragen“: zuerst die Medien, dann `songs_4_0.xml`, `acts`, `covers` und `songlists` in einem Durchgang (Sicherung → Zusammenführen → Prüfung → Upload → Zurücklesen).
+- Übertragen auf die PS3 („Jetzt auf PS3“ oder Abgleichen): zuerst die Medien, dann `songs_4_0.xml`, `acts`, `covers` und `songlists` in einem Durchgang (Sicherung → Zusammenführen → Prüfung → Upload → Zurücklesen).
 - „Auf PS3 ersetzen“, z. B. Toolbox-Songs mit kaputter Silbentrennung durch die UltraStar-Fassung.
 - „PS3 prüfen“ mit SingStar Fixer (liest nur).
 - **Duett-Absturz:** Eigene Toolbox-Songs ohne Teil für Sänger 2 (`Solo 2`) bringen SingStar im Duett-/Battle-Modus zum Absturz. „Songs reparieren“ im PS3-Kasten schreibt die Melodien mit Aufteilung zurück (Sicherung in `data/backups/<Konsole>-melody/`).
@@ -144,7 +147,7 @@ Lokale Web-App zum Verwalten einer eigenen SingStar-Songsammlung für **PS4** (C
   geänderte Option zeigt die damit gebauten Fassungen als ↻ veraltet (mit Grund im Tooltip).
   Ebenso eine neue **Revision der Lautstärke-Angleichung** (`tools/loudness.py` `REV`, mit Begründung in `NOTES`):
   sie steht als `"audio"` in jeder `build.json` (MiSTer: in der Ton-Notiz von `to_mister.py`); Fassungen mit älterer
-  Revision zeigen ↻ „mit älterer StarDex-Version gebaut – neu: …“ und werden beim Abgleichen neu gebaut. Gilt nur, wo
+  Revision zeigen ↻ „mit älterer StarDex-Version gebaut – neu: …“ und werden beim Abgleichen neu gebaut, wenn man „Veraltete neu bauen & ersetzen“ ankreuzt. Gilt nur, wo
   der Ton angeglichen wird (Lautheit nicht „unverändert“).
 - Oberfläche auf Deutsch oder Englisch (`i18n.js`).
 

@@ -107,7 +107,9 @@ pre.log{max-height:340px;overflow:auto;background:var(--nobg);padding:10px;borde
 .syncbar #devtoggle{background:none;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 40%,transparent);font-weight:400;padding:5px 10px}
 td.dc label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}td.dc input:disabled{opacity:.35}
 .sy{display:inline-block;min-width:14px;font-weight:700;font-size:15px;text-align:center}
-.sy-missing,.sy-na{color:var(--no)}.sy-ok{color:var(--ok)}.sy-stale{color:var(--warn)}.sy-problem,.sy-extra{color:var(--bad)}.sy-wait{color:var(--p3)}
+.sy-cannot{color:var(--no)}.sy-ok{color:var(--ok)}.sy-update{color:var(--warn)}.sy-remove{color:var(--bad)}.sy-todo{color:var(--p3)}
+.qs{font-size:13px}.qs span{color:var(--mute)}.qs-done b{color:var(--ok)}.qs-error b,.qs-stuck b{color:var(--bad)}.qs-user b,.qs-singstar b,.qs-manual b{color:var(--warn)}
+.qlist{columns:2 320px;font-size:13px;margin:4px 0 10px;padding-left:18px}.qlist li{break-inside:avoid}.qlist small{color:var(--mute)}
 th .colall{vertical-align:-2px;margin-right:5px}
 /* many consoles: the library table scrolls sideways (only then: a scrolling box ends the sticky header row) */
 .box.scrollx{overflow-x:auto}
@@ -129,11 +131,9 @@ th .colall{vertical-align:-2px;margin-right:5px}
 </header>
 <nav id="tabs">
   <button data-tab="lib" class="on">Bibliothek</button>
-  <button data-tab="issues">Baustellen</button>
-  <button data-tab="dupes">Dubletten</button>
-  <button data-tab="imp">Einlesen</button>
-  <button data-tab="wish">Wunschliste</button>
-  <button data-tab="cons">Konsolen &amp; Verlauf</button>
+  <button data-tab="imp">Neu holen</button>
+  <button data-tab="cons">Geräte</button>
+  <button data-tab="issues">Aufräumen</button>
 </nav>
 <main>
 <section id="t-lib">
@@ -161,10 +161,12 @@ th .colall{vertical-align:-2px;margin-right:5px}
   </table></div>
 </section>
 <section id="t-issues" hidden>
+  <h3>Baustellen</h3>
   <div class="filters"><select id="ilvl"><option value="todo">Fehler und Warnungen</option><option value="">Alle Stufen</option><option value="error">Fehler</option><option value="warn">Warnungen</option><option value="info">Hinweise</option></select><span class="mute">Klick auf einen Song öffnet Details, Vorschau und Bearbeiten.</span></div>
   <div id="issuelist"></div>
 </section>
 <section id="t-dupes" hidden>
+  <h3>Dubletten</h3>
   <p class="mute">Gleicher Interpret und Titel unter verschiedenen IDs. Wähle je Gruppe, welche Fassung bleibt. Nicht behaltene Fassungen werden überall als „entfernen“ markiert. Auf der PS4 löschst du sie im Spiel unter Einstellungen → Songs löschen.</p>
   <div class="filters"><label><input type="checkbox" id="donlyopen" checked> nur unentschiedene</label></div>
   <div id="dupelist"></div>
@@ -185,6 +187,7 @@ th .colall{vertical-align:-2px;margin-right:5px}
   <div id="impfiles"></div>
 </section>
 <section id="t-wish" hidden>
+  <h3>Wunschliste und USDB</h3>
   <div class="box pad" style="margin-bottom:12px">
     <div class="row"><input id="wa" placeholder="Interpret"><input id="wt" placeholder="Titel"><input id="wn" placeholder="Notiz (optional)"><button class="primary" id="wadd">Auf die Wunschliste</button><button id="wsearch">Nur in USDB suchen</button></div>
     <div class="row"><label title="Wandelt die geladenen Songs in PS4-Pakete um. Dabei bekommt jeder neue Song seine Song-ID – ohne die geht er auf keine Konsole. Ist bei „danach auf“ eine Konsole angehakt, wird immer gebaut."><input type="checkbox" id="dlbuild" checked> nach dem Laden gleich PS4-Paket bauen</label><label><input type="checkbox" id="dlvideo" checked> mit Video</label><span id="dltg"></span><button id="dlall">Alle gemerkten USDB-Songs laden</button><button id="ucheck">Auf USDB-Updates prüfen</button><span class="mute" id="ucheckt" style="font-size:12px"></span><button id="uinfo" title="Bewertung, Songcheck und Kommentare für alle UltraStar-Songs von USDB holen">USDB-Infos aktualisieren</button><span class="mute" style="font-size:12px">Laden mit deinem UltraStarWorker (usdb_download.py) in den UltraStar-Ordner.</span></div>
@@ -193,7 +196,8 @@ th .colall{vertical-align:-2px;margin-right:5px}
   <div id="wlist"></div>
 </section>
 <section id="t-cons" hidden>
-  <div class="cols" id="conboxes"></div>
+  <h3>Warteschlange</h3><div id="qpanel" class="box pad"></div>
+  <h3>Geräte</h3><div class="cols" id="conboxes"></div>
   <h3>Aufgaben</h3><div id="joblist" class="box pad"></div>
   <h3>Verlauf</h3><div class="box"><table><tbody id="hist"></tbody></table></div>
 </section>
@@ -266,87 +270,66 @@ const ST={installed:['installiert','ok'],pending:['wartet','warn'],no:['fehlt','
   disc:['im Disc-Pack','ok'],queued:['vorgemerkt','warn'],leaving:['wird entfernt','warn'],
   na:['nicht möglich','mute'],nopkg:['erst Paket bauen','warn'],failed:['Fehler','bad']};
 const HAVE4=['installed','disc','queued'];  // on a PS4 or on its way there
-/* selection per song and console (manager/sync.py): the tick says "should be there", the symbol shows the state */
-const SY={missing:['○','fehlt – wird beim Abgleichen gebaut und übertragen'],ok:['✓','aktuell'],stale:['↻','veraltet – beim Abgleichen auf Wunsch ersetzen'],
-  wait:['◐','unterwegs'],problem:['⚠','Problem'],extra:['−','abgewählt, noch drauf – wird beim Abgleichen entfernt'],none:['',''],na:['·','nicht möglich']};
-const SY_ORDER=['problem','stale','missing','extra','wait','ok','none','na'];
-const cellK=(s,cid)=>{const c=s.cells?.[cid];if(!c)return null;return c.have?(c.want?c.keep:'extra'):!c.can?'na':c.want?c.keep:'none'};
+/* one state per song and device (manager/engine.py, docs/ABGLEICH.md): a tick is an order, StarDex does the rest */
+const SY={ok:['✓','drauf und aktuell'],update:['↻','wird aktualisiert – am PC gibt es eine neuere Fassung'],todo:['⏳','kommt drauf'],
+  remove:['−','wird entfernt'],cannot:['✕','geht nicht'],off:['','']};
+const SY_ORDER=['todo','update','remove','cannot','ok','off'];
+const cellK=(s,cid)=>s.cells?.[cid]?.s||null;
 const anyK=(s,...ks)=>conAct().some(c=>ks.includes(cellK(s,c.id)));
 const cellOk=(s,cid)=>{const c=s.cells?.[cid];return !!c&&(c.can||c.have)};
 function cellB(s,cid){const c=s.cells?.[cid];if(!c)return'<span class="mute">–</span>';const k=cellK(s,cid);
-  const tip=[SY[k][1]||(c.want?'':'nicht ausgewählt'),c.why].filter(Boolean).join(': ');
-  return `<label title="${esc(tip)}"><input type="checkbox" data-want="${esc(cid)}" ${c.want?'checked':''} ${cellOk(s,cid)?'':'disabled'} aria-label="${esc(cname(cid)+': '+tip)}"><span class="sy sy-${k}">${SY[k][0]}</span></label>`}
+  const tip=[SY[k][1]||'soll nicht drauf',c.why].filter(Boolean).join(': ');
+  return `<label title="${esc(tip)}"><input type="checkbox" data-want="${esc(cid)}" ${c.want?'checked':''} ${cellOk(s,cid)||c.want?'':'disabled'} aria-label="${esc(cname(cid)+': '+tip)}"><span class="sy sy-${k}">${SY[k][0]}</span></label>`}
 async function setWant(cid,ids,on){
   ids=ids.filter(i=>i>0);if(!ids.length)return;
-  const set=new Set(ids);data.songs.forEach(s=>{if(set.has(s.id)&&s.cells?.[cid]&&cellOk(s,cid))s.cells[cid].want=on});render();
-  const r=await api('/api/sync/want',{method:'POST',body:{console:cid,ids,on}});if(r.ok===false){$('#msg').textContent=r.error;load()}}
-function syncCounts(cid){const n={want:0,missing:0,stale:0,extra:0,problem:0,wait:0};
-  for(const s of data.songs){const c=s.cells?.[cid];if(!c)continue;if(c.want)n.want++;const k=cellK(s,cid);if(k in n)n[k]++}return n}
+  const set=new Set(ids);data.songs.forEach(s=>{if(set.has(s.id)&&s.cells?.[cid]&&(cellOk(s,cid)||!on))s.cells[cid].want=on});render();
+  const r=await api('/api/sync/want',{method:'POST',body:{console:cid,ids,on}});if(r.ok===false){$('#msg').textContent=r.error;load()}
+  setTimeout(load,1500)}
+/* device cards: what each device's runner is doing (/api/queue) – waiting states instead of dialogs */
+let queue={devices:[],auto_new:[]};
+const QK={done:['✓','aktuell'],running:['▶','überträgt'],idle:['▶','arbeitet'],offline:['○','aus'],manual:['⏸','wartet auf „Starten“'],
+  paused:['⏸','angehalten'],singstar:['⏸','wartet: SingStar beenden'],user:['✋','wartet auf dich'],disc:['⏳','wartet aufs Disc-Pack'],
+  error:['⚠','Fehler – wird wiederholt'],stuck:['⚠','kommt nicht weiter'],busy:['⏳','anderer Auftrag läuft']};
+let queueBusy=false;
+async function loadQueue(){if(queueBusy)return;queueBusy=true;const q=await api('/api/queue',{timeout:120000});queueBusy=false;if(q.ok===false)return;queue=q;renderDevs();if(tab==='cons')renderQueue()}
+function qActions(d){const b=[];const k=d.status.kind;
+  if(d.paused)b.push(`<button class="primary small" data-q="resume" data-qc="${esc(d.id)}">Fortsetzen</button>`);
+  else{
+    if(k==='manual')b.push(`<button class="primary small" data-q="start" data-qc="${esc(d.id)}" title="jetzt übertragen – am besten, wenn gerade niemand singt">Starten</button>`);
+    if(k==='singstar')b.push(d.can_close_singstar?`<button class="primary small" data-q="close_singstar" data-qc="${esc(d.id)}">SingStar beenden</button>`
+      :`<button class="primary small" data-q="start" data-qc="${esc(d.id)}">SingStar ist beendet – ersetzen</button>`);
+    if(k==='error'||k==='stuck')b.push(`<button class="small" data-q="retry" data-qc="${esc(d.id)}">Jetzt erneut versuchen</button>`);
+    if(k!=='done'&&k!=='offline')b.push(`<button class="small" data-q="pause" data-qc="${esc(d.id)}" title="nichts übertragen, bis „Fortsetzen“">Anhalten</button>`)}
+  return b.join('')}
+function qLine(d){const k=d.paused?'paused':d.status.kind;const [ic,lbl]=QK[k]||['·',k];
+  return `<div class="qs qs-${k}"><b>${ic} ${esc(lbl)}</b>${d.status.text&&d.status.text!==lbl?` <span>${esc(d.status.text)}</span>`:''}${k==='error'&&d.status.retry_at?` <span class="mute">· nächster Versuch ${new Date(d.status.retry_at*1000).toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'})}</span>`:''}</div>`}
 let devsShown=true;try{devsShown=localStorage.getItem('ssm-devs')!=='0'}catch(e){}
 function renderDevs(){
   $('#devs').hidden=!devsShown;
-  $('#devs').innerHTML=conAct().map(c=>{const n=syncCounts(c.id);
-    return `<div class="dev"><h4><span class="dot ${c.online?'on':''}"></span>${esc(c.name)} <small>${c.online?'online':'offline'}${c.type==='ps4'&&c.disc?' · Disc-Pack':''}${c.time?'':' · noch nicht gelesen'}</small></h4>
-      <div>${esc(c.profile||'')}</div>${n.stale?`<div class="lvl-warn">${n.stale} veraltet (Profil, Quelle oder neue StarDex-Version – Grund im Tooltip)</div>`:''}
-      <div class="n"><span><b>${n.want}</b> ausgewählt</span><span><b>${n.missing}</b> fehlen</span><span><b>${n.stale}</b> veraltet</span><span><b>${n.extra}</b> zu entfernen</span>${n.wait?`<span><b>${n.wait}</b> unterwegs</span>`:''}${n.problem?`<span class="err"><b>${n.problem}</b> Problem</span>`:''}</div>
-      <div class="row" style="justify-content:space-between"><label><input type="checkbox" data-ask="${esc(c.id)}" ${c.ask?'checked':''}> Beim Verbinden fragen, ob abgeglichen werden soll</label>
-      <button class="small" data-dsync="${esc(c.id)}" ${n.missing+n.stale+n.extra+n.problem?'':'disabled'} title="Nur ${esc(c.name)} auf den ausgewählten Stand bringen (mit Vorschau)">Abgleichen …</button></div></div>`}).join('');
-  const t={missing:0,stale:0,extra:0,problem:0};conAct().forEach(c=>{const n=syncCounts(c.id);for(const k in t)t[k]+=n[k]});
-  const steps=t.missing+t.extra+t.problem;
+  $('#devs').innerHTML=conAct().map(c=>{const d=queue.devices.find(x=>x.id===c.id);const n=d?.counts||{};
+    return `<div class="dev"><h4><span class="dot ${c.online?'on':''}"></span>${esc(c.name)} <small>${c.type==='ps4'&&c.disc?'Disc-Pack · ':''}${d?.mode==='manual'?'überträgt auf Knopfdruck':'überträgt automatisch'}</small></h4>
+      ${d?qLine(d):'<div class="mute">…</div>'}
+      <div class="n"><span><b>${n.ok||0}</b> ✓ drauf</span>${n.todo?`<span><b>${n.todo}</b> ⏳ kommen drauf</span>`:''}${n.update?`<span><b>${n.update}</b> ↻ werden aktualisiert</span>`:''}${n.remove?`<span><b>${n.remove}</b> − werden entfernt</span>`:''}${n.cannot?`<span><b>${n.cannot}</b> ✕ gehen nicht</span>`:''}</div>
+      ${d?`<div class="row">${qActions(d)}</div>`:''}</div>`}).join('');
+  const t={todo:0,update:0,remove:0};queue.devices.forEach(d=>{for(const k in t)t[k]+=d.counts?.[k]||0});
+  const open=t.todo+t.update+t.remove;
   $('#syncbar').hidden=!conAct().length;
-  $('#syncbar').innerHTML=`<b>${steps?`${steps} ${steps===1?'Schritt':'Schritte'} bis zum ausgewählten Stand`:'Alles auf dem ausgewählten Stand'}</b><span>+${t.missing+t.problem} hinzufügen · −${t.extra} entfernen${t.stale?` · ${t.stale} veraltet (ersetzen auf Wunsch)`:''}</span><button id="syncgo" ${steps+t.stale?'':'disabled'} title="Alle Geräte abgleichen (mit Vorschau)">Alle abgleichen …</button><button id="devtoggle" class="small" title="Gerätekarten mit Profil und Zahlen ein- oder ausblenden" aria-expanded="${devsShown}">${devsShown?'Geräte ausblenden':'Geräte einblenden'}</button>`;
+  $('#syncbar').innerHTML=`<b>${open?`${open} Änderungen unterwegs`:'Alle Geräte auf dem gewünschten Stand'}</b><span>${open?`⏳ ${t.todo} kommen drauf · ↻ ${t.update} werden aktualisiert · − ${t.remove} werden entfernt`:'Häkchen setzen oder entfernen genügt – StarDex überträgt selbst.'}</span><button id="devtoggle" class="small" aria-expanded="${devsShown}">${devsShown?'Geräte ausblenden':'Geräte einblenden'}</button>`;
 }
-$('#devs').addEventListener('click',e=>{const b=e.target.closest('[data-dsync]');if(b)syncDialog([b.dataset.dsync])});
-$('#devs').addEventListener('change',async e=>{const a=e.target.dataset.ask;if(!a)return;const c=conAll().find(x=>x.id===a);if(c)c.ask=e.target.checked;
-  const r=await api('/api/sync/ask',{method:'POST',body:{console:a,on:e.target.checked}});if(r.ok===false)$('#msg').textContent=r.error});
-$('#syncbar').addEventListener('click',e=>{if(e.target.id==='syncgo')syncDialog();
+async function qAction(cid,action,btn){if(btn){btn.disabled=true}
+  const r=await api(`/api/queue/${encodeURIComponent(cid)}/${action}`,{method:'POST',body:{},timeout:120000});
+  if(r.ok===false)$('#msg').textContent=r.error;loadQueue()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(b)qAction(b.dataset.qc,b.dataset.q,b)});
+$('#syncbar').addEventListener('click',e=>{
   if(e.target.id==='devtoggle'){devsShown=!devsShown;try{localStorage.setItem('ssm-devs',devsShown?'1':'0')}catch(e){}renderDevs()}});
-/* preview and run. ids: only these songs ("Jetzt auf …" for marked songs); repOn: replace outdated ones by default */
-async function syncDialog(cids=conAct().map(c=>c.id),head='',ids=null,repOn=false){
-  const grp={add:[],rep:[],rem:[]},cons=conAct().filter(c=>cids.includes(c.id)),only=ids&&new Set(ids);let rep4=0;
-  for(const s of data.songs){if(only&&!only.has(s.id))continue;const w={add:[],rep:[],rem:[]};
-    if(cons.some(c=>c.type==='ps4'&&cellK(s,c.id)==='stale'))rep4++;
-    for(const c of cons){const k=cellK(s,c.id);if(k==='missing'||k==='problem')w.add.push(c.name);else if(k==='stale')w.rep.push(c.name);else if(k==='extra')w.rem.push(c.name)}
-    for(const g in w)if(w[g].length)grp[g].push(`${s.artist} – ${s.title}: ${w[g].join(', ')}`)}
-  const total=grp.add.length+grp.rep.length+grp.rem.length;
-  if(!total){if(!head)$('#msg').textContent='Nichts zu tun – alles auf dem ausgewählten Stand.';return}
-  const li=a=>`<ul data-notr>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
-  const hints=[];
-  const p4=cons.filter(c=>c.type==='ps4'&&!c.disc);
-  if(grp.rep.length&&p4.some(c=>data.songs.some(s=>cellK(s,c.id)==='stale')))hints.push('PS4: Zum Ersetzen installierter Pakete muss SingStar geschlossen sein.');
-  if(p4.some(c=>data.songs.some(s=>cellK(s,c.id)==='extra'&&s.on?.[c.id]==='installed')))hints.push('PS4 mit PKG: installierte Songs lassen sich nur in SingStar löschen (Einstellungen → Songs löschen).');
-  const off=cons.filter(c=>!c.online&&c.type!=='ps4'&&data.songs.some(s=>['missing','problem','stale','extra'].includes(cellK(s,c.id))));if(off.length)hints.push(`Nicht erreichbar, wird übersprungen: ${esc(off.map(c=>c.name).join(', '))}.`);
-  const ok=await ask(`<div class="plan"><h3>${head||'Abgleich-Vorschau'}</h3>`
-    +(grp.add.length?`<h4 class="k-add">+ Hinzufügen · ${grp.add.length}</h4>${li(grp.add)}`:'')
-    +(grp.rep.length?`<h4 class="k-rep"><label><input type="checkbox" id="syncrep" ${repOn?'checked':''}> ~ Veraltete neu bauen &amp; ersetzen · ${grp.rep.length}</label></h4>
-      <p class="mute" style="font-size:12px;margin:2px 0 4px">Optional: Die Songs auf dem Gerät funktionieren, es gäbe nur eine bessere Fassung.${rep4>2?` Bei der PS4 dauert das Neubauen ca. ${Math.max(1,Math.round(rep4*.5/2/60))}–${Math.max(1,Math.round(rep4*5/2/60))} Stunden.`:''}</p>${li(grp.rep)}`:'')
-    +(grp.rem.length?`<h4 class="k-rem">− Entfernen · ${grp.rem.length}</h4>${li(grp.rem)}<p><label class="lvl-error"><input type="checkbox" id="syncrm"> Auch die Songs unter „Entfernen“ von den Geräten löschen</label></p>`:'')
-    +(hints.length?`<p class="mute" style="font-size:13px">${hints.join('<br>')}</p>`:'')
-    +'<p class="mute" style="font-size:12px">Vor jedem Schreiben auf eine Konsole wird gesichert. Bricht ein Schritt ab, wird nichts zurückgedreht – einfach noch einmal abgleichen.</p></div>','Jetzt abgleichen');
-  if(!ok)return;
-  if(!grp.add.length&&!(grp.rem.length&&$('#syncrm')?.checked)&&!$('#syncrep')?.checked){$('#msg').textContent='Nichts übertragen – veraltete Songs nicht zum Ersetzen angekreuzt.';return}
-  const r=await api('/api/sync/run',{method:'POST',body:{consoles:cids,ids,remove:!!$('#syncrm')?.checked,replace:!!$('#syncrep')?.checked}});
-  if(r.ok===false){$('#msg').textContent=r.error;return}
-  (r.jobs||[]).forEach(watch);sel.clear();load();
-  if(r.notes?.length)await ask(`<h3>Hinweise</h3><ul>${r.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`,'OK')}
-/* "Jetzt auf <Gerät>": tick the songs and bring only them onto this one device (one song: no preview) */
+/* "Auf <Gerät>": tick the songs and start that device's runner now */
 async function syncNow(cid,ids){
-  ids=ids.filter(i=>i>0&&data.songs.some(s=>s.id===i&&cellOk(s,cid)));const c=conAll().find(x=>x.id===cid);
+  ids=ids.filter(i=>i>0&&data.songs.some(s=>s.id===i&&cellOk(s,cid)));
   if(!ids.length){$('#msg').textContent='Keiner der Songs passt auf dieses Gerät.';return}
-  await setWant(cid,ids,true);
-  if(ids.length>1){await syncDialog([cid],`${ids.length} Songs jetzt auf ${esc(c.name)}`,ids,true);return}
-  const r=await api('/api/sync/run',{method:'POST',body:{consoles:[cid],ids,replace:true}});
+  const r=await api('/api/sync/run',{method:'POST',body:{consoles:[cid],ids}});
   if(r.ok===false){$('#msg').textContent=r.error;return}
-  (r.jobs||[]).forEach(watch);load();
-  if(r.notes?.length)await ask(`<h3>Hinweise</h3><ul>${r.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`,'OK');
-  else if(!r.jobs?.length)$('#msg').textContent='Nichts zu tun – der Song ist schon aktuell drauf.'}
-/* "Beim Verbinden fragen": a console comes online with something to do -> offer to sync it */
-let prevOnline=null;
+  $('#msg').textContent=`${ids.length} ${ids.length===1?'Song kommt':'Songs kommen'} auf ${cname(cid)}`;load();loadQueue()}
 let resizeT;window.addEventListener('resize',()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{if(tab==='lib'&&data.songs.length)render()},300)});
-function askOnConnect(online){
-  if(prevOnline)for(const c of conAct())if(online[c.id]&&!prevOnline[c.id]&&c.ask&&!$('#confirm').open){
-    const n=syncCounts(c.id);if(n.missing+n.stale+n.extra+n.problem){syncDialog([c.id],`${esc(c.name)} ist online – jetzt abgleichen?`);break}}
-  prevOnline={...online}}
 /* consoles: any number of PS3/PS4 (settings); a song row has on = {console id: state} */
 const conAll=()=>data.consoles||[];
 const conAct=()=>conAll().filter(c=>c.enabled);
@@ -381,8 +364,8 @@ function buildFilters(){
     +'<option value="sung">schon gesungen</option><option value="never">nie gesungen</option><option value="duet">Duette (zwei Stimmen)</option><option value="solo">keine Duette</option>');
   keep('#ffmt','<option value="">Alle Fassungen</option><option value="stale">↻ veraltet (Quelle seitdem geändert)</option><option value="other">⇄ aus anderer Quelle als der Master</option><option value="chosen">★ Master selbst gewählt</option>'
     +tgts().map(x=>[['have','vorhanden'],['stale','veraltet'],['other','aus anderer Quelle'],['buildable','baubar, fehlt noch'],['none','nicht möglich']].map(([v,l])=>`<option value="${x}:${v}">${TGT[x]}: ${l}</option>`).join('')).join(''));
-  $('#libhead').innerHTML='<th><input type="checkbox" id="all" title="alle angezeigten Songs auswählen"></th><th></th><th data-k="artist">Interpret</th><th data-k="title">Titel</th><th data-k="ed">Edition</th><th data-k="id">ID</th><th data-k="src">Quelle</th><th data-k="fmt" title="Welche Fassung es am PC gibt: ✓ gebaut · ↻ veraltet (Quelle seitdem geändert) · ⇄ aus anderer Quelle als der Master · ○ baubar · – nicht möglich">Fassungen</th><th data-k="plays" title="wie oft gesungen (alle Konsolen)">Gesungen</th>'
-    +conAct().map(c=>`<th data-k="c:${c.id}" title="Häkchen: soll auf ${esc(c.name)} sein. Das Häkchen hier wählt alle angezeigten Songs an oder ab."><input type="checkbox" class="colall" data-colall="${esc(c.id)}" aria-label="Alle angezeigten Songs für ${esc(c.name)}">${esc(c.name)}</th>`).join('');
+  $('#libhead').innerHTML='<th><input type="checkbox" id="all" title="alle angezeigten Songs auswählen"></th><th></th><th data-k="artist">Interpret</th><th data-k="title">Titel</th><th data-k="plays" title="wie oft gesungen (alle Konsolen)">Gesungen</th>'
+    +conAct().map(c=>`<th data-k="c:${c.id}" title="Häkchen: soll auf ${esc(c.name)} – StarDex überträgt, ersetzt und entfernt selbst. ✓ drauf · ⏳ kommt drauf · ↻ wird aktualisiert · − wird entfernt · ✕ geht nicht. Das Häkchen hier wählt alle angezeigten Songs an oder ab."><input type="checkbox" class="colall" data-colall="${esc(c.id)}" aria-label="Alle angezeigten Songs für ${esc(c.name)}">${esc(c.name)}</th>`).join('');
   }
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const ago=t=>{if(!t)return'nicht gelesen';const m=Math.round((Date.now()/1000-t)/60);return m<1?'gerade eben':m<60?`vor ${m} min`:m<1440?`vor ${Math.round(m/60)} h`:new Date(t*1000).toLocaleString(LOC())};
@@ -404,13 +387,13 @@ function busyEnd(b){
   if(!b)return;btnN.set(b,btnN.get(b)-1);
   setTimeout(()=>{if(btnN.get(b)>0)return;btnN.delete(b);b.classList.remove('busy');b.removeAttribute('aria-busy')},200)}  // a chained next request keeps it busy
 const api=async(u,o={})=>{
-  const quiet=u.startsWith('/api/status')||u.startsWith('/api/jobs'),b=quiet?null:busyStart();
+  const quiet=u.startsWith('/api/status')||u.startsWith('/api/jobs')||u==='/api/queue',b=quiet?null:busyStart();
   try{
   // network errors / dead server must not leave buttons hanging ("liest …" forever)
   const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),o.timeout||90000);
   let r;
   try{r=await fetch(u,{...o,signal:ctl.signal,headers:{'Content-Type':'application/json'},body:o.body&&JSON.stringify(o.body)})}
-  catch(e){clearTimeout(tm);const msg=e.name==='AbortError'?'Zeitüberschreitung':'StarDex nicht erreichbar – start.bat neu starten';$('#msg').textContent=msg;return{ok:false,error:msg,songs:[]}}
+  catch(e){clearTimeout(tm);const msg=e.name==='AbortError'?'Zeitüberschreitung':'StarDex nicht erreichbar – start.bat neu starten';if(!quiet||e.name!=='AbortError')$('#msg').textContent=msg;return{ok:false,error:msg,songs:[]}}
   clearTimeout(tm);if($('#msg').textContent.startsWith('StarDex nicht erreichbar'))$('#msg').textContent='';
   const j=await r.json().catch(()=>({ok:false,error:r.statusText}));if(!r.ok&&j.ok===undefined)j.ok=false;return j}
   finally{if(!quiet)busyEnd(b)}};
@@ -425,23 +408,25 @@ async function load(){
   const cur=$('#fed').value;$('#fed').innerHTML='<option value="">Alle Editionen</option>'+eds.map(e=>`<option ${e===cur?'selected':''}>${esc(e)}</option>`).join('');
   const ni=data.songs.filter(s=>s.issues.some(i=>i.level!=='info')).length;
   const nd=new Set(data.songs.filter(s=>s.dupe_state==='undecided'&&!s.new).map(s=>s.dupe_key)).size;
-  $('[data-tab=issues]').textContent=`Baustellen (${ni})`;inboxCount();$('[data-tab=dupes]').textContent=`Dubletten (${nd})`;
-  render();
+  $('[data-tab=issues]').textContent=ni+nd?`Aufräumen (${ni+nd})`:'Aufräumen';inboxCount();
+  render();loadQueue();
 }
-function render(){({lib:renderLib,issues:renderIssues,dupes:renderDupes,imp:()=>{if(!$('#inboxdir').textContent)renderInbox()},wish:renderWish,cons:renderCons})[tab]();updBar()}
+function render(){const R={lib:renderLib,issues:renderIssues,dupes:renderDupes,imp:()=>{if(!$('#inboxdir').textContent)renderInbox()},wish:renderWish,cons:renderCons};
+  (TABS[tab]||[tab]).forEach(k=>R[k]());updBar()}
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
-  document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!=='t-'+tab);render()});
+  showTab()});
+/* four tabs: "Neu holen" shows import + wishlist, "Aufräumen" shows problems + duplicates */
+const TABS={lib:['lib'],imp:['imp','wish'],cons:['cons'],issues:['issues','dupes']};
+function showTab(){document.querySelectorAll('main>section').forEach(s=>s.hidden=!TABS[tab].includes(s.id.slice(2)));render()}
 
 /* ---------- Bibliothek ---------- */
 /* quick filters: only what there is to do, only when there is something */
 function CARDS(){
   return [
-   ['todo','Zu tun',s=>anyK(s,'missing','stale','extra','problem'),'beim Abgleichen gibt es etwas zu tun'],
-   ['missing','Fehlt',s=>anyK(s,'missing'),'ausgewählt, aber noch nicht auf dem Gerät'],
-   ['stale','Veraltet',s=>anyK(s,'stale'),'auf dem Gerät, aber veraltet (Profil, Quelle oder neue StarDex-Version) – wird beim Abgleichen ersetzt'],
-   ['extra','Wird entfernt',s=>anyK(s,'extra'),'abgewählt, aber noch auf dem Gerät'],
-   ['problem','Probleme',s=>anyK(s,'problem'),'letzte Übertragung fehlgeschlagen'],
-   ['wait','Unterwegs',s=>anyK(s,'wait'),'PS4: liegt in /data/pkg (mit dem GoldHEN-Paket-Installer installieren) bzw. wartet aufs Disc-Pack'],
+   ['todo','Kommt drauf',s=>anyK(s,'todo'),'angehakt, noch nicht auf dem Gerät – StarDex überträgt'],
+   ['update','Wird aktualisiert',s=>anyK(s,'update'),'auf dem Gerät eine ältere Fassung als am PC – StarDex ersetzt sie'],
+   ['qremove','Wird entfernt',s=>anyK(s,'remove'),'Häkchen entfernt, noch auf dem Gerät – StarDex entfernt'],
+   ['cannot','Geht nicht',s=>anyK(s,'cannot'),'angehakt, aber dieses Gerät kann den Song nicht (Grund im Tooltip)'],
    ['usdbupd','USDB-Update',s=>!!s.usdb?.update,'neue Version bei USDB – auswählen und unten „USDB-Updates übernehmen“'],
    ['nopkg','Ohne PS4-Paket',s=>!s.pkg&&!s.only_console&&!s.new,'PS4-Paket bauen'],
    ['new','Neu',s=>s.new,'neue UltraStar-Songs, noch nicht umgewandelt'],
@@ -472,7 +457,7 @@ const favB=s=>{const f=s.user?.fav;if(!f)return'';const ids=Object.keys(f),all=c
 const dateD=ns=>ns?new Date(ns/1e6).toLocaleDateString(LOC()):'';
 const playsB=s=>s.user?.plays?`<span title="zuletzt ${dateD(s.user.last)}${s.user.best?' · Bestwert '+s.user.best.toLocaleString(LOC()):''}">${s.user.plays}×</span>`:'<span class="mute">–</span>';
 const stars=r=>'★'.repeat(Math.floor(r||0))+((r||0)%1?'½':'');
-const covI=s=>s.cover?`<img class="cov" loading="lazy" src="/api/cover/${s.id}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'cov'}))">`:'<span class="cov"></span>';
+const covI=s=>s.cover?`<img class="cov" loading="lazy" src="/api/cover/${s.id}?v=${s.cover_v||''}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'cov'}))">`:'<span class="cov"></span>';
 function flags(s){let f='';if(s.duet)f+=' <span class="b src-ps3lib" title="Duett mit zwei verschiedenen Stimmen (UltraStar P1/P2 bzw. SingStar mit zwei Spuren)">Duett</span>';if(s.new)f+=' <span class="b warn">neu</span>';if(s.dupe_state==='remove')f+=' <span class="b bad">entfernen</span>';
   else if(s.dupe_state==='undecided')f+=' <span class="b warn" title="ID '+s.dupes.join(', ')+'">Dublette?</span>';
   if(s.issues.some(i=>i.level==='error'))f+=` <span class="b bad" title="${esc(s.issues.map(i=>i.text).join('\n'))}">!</span>`;return f}
@@ -488,10 +473,6 @@ function renderLib(){
   $('#rows').innerHTML=rows.map(s=>`<tr data-id="${s.id}" class="${sel.has(s.id)?'sel':''}">
 <td><input type="checkbox" ${sel.has(s.id)?'checked':''}></td><td>${covI(s)}</td>
 <td class="t">${esc(s.artist)}</td><td class="t">${esc(s.title)}${favB(s)}${flags(s)}${s.usdb?` <span class="mute" title="USDB: ${s.usdb.rating} Sterne, ${s.usdb.votes} Stimmen${s.usdb.songcheck?', geprüft':''}" style="font-size:12px">${stars(s.usdb.rating)}</span>`:''}</td>
-<td class="ed">${esc(s.editions.join(' · '))}</td>
-<td>${s.new?'–':s.id}${s.ps3_id&&s.ps3_id!==s.id?`<br><small class="mute">PS3 ${s.ps3_id}</small>`:''}</td>
-<td>${srcB(s)}</td>
-<td>${fmtB(s)}</td>
 <td>${playsB(s)}</td>${conAct().map(c=>`<td class="dc">${cellB(s,c.id)}</td>`).join('')}</tr>`).join('');
   document.querySelectorAll('[data-colall]').forEach(i=>{const ok=rows.filter(s=>cellOk(s,i.dataset.colall)),on=ok.filter(s=>s.cells[i.dataset.colall].want).length;
     i.checked=!!ok.length&&on===ok.length;i.indeterminate=on>0&&on<ok.length});
@@ -589,12 +570,12 @@ $('#dupelist').onclick=async e=>{
 };
 
 /* ---------- Eingang (UltraStar) ---------- */
-async function inboxCount(){const r=await api('/api/inbox?count=1');if(r.ok)$('[data-tab=imp]').textContent=r.count?`Einlesen (${r.count})`:'Einlesen'}
+async function inboxCount(){const r=await api('/api/inbox?count=1');if(r.ok)$('[data-tab=imp]').textContent=r.count?`Neu holen (${r.count})`:'Neu holen'}
 async function renderInbox(){
   $('#inboxlist').innerHTML='<p class="mute">prüfe …</p>';
   const r=await api('/api/inbox');if(!r.ok){$('#inboxlist').innerHTML=`<p class="err">${esc(r.error)}</p>`;return}
   $('#inboxdir').textContent=r.dir;
-  $('[data-tab=imp]').textContent=r.songs.length?`Einlesen (${r.songs.length})`:'Einlesen';
+  $('[data-tab=imp]').textContent=r.songs.length?`Neu holen (${r.songs.length})`:'Neu holen';
   r.songs.forEach(e=>{if(e.artist){DATA_TEXTS.add(e.artist);DATA_TEXTS.add(e.title);DATA_TEXTS.add(`${e.artist} – ${e.title}`)}});
   if(!r.songs.length){$('#inboxlist').innerHTML='<p class="mute">Der Eingang ist leer.</p>';return}
   const n=e=>e.notes?[`${e.notes.all} Noten`,e.notes.golden?`${e.notes.golden} golden`:'',e.notes.rap?`${e.notes.rap} Rap`:'',e.notes.freestyle?`${e.notes.freestyle} Freestyle`:''].filter(Boolean).join(' · '):'';
@@ -641,7 +622,7 @@ async function renderWish(){ucheckState();if(!$('#dltg').querySelector('[data-tg
   $('#wlist').innerHTML=wish.length?`<div class="box"><div class="row" style="padding:8px 10px"><button class="small primary" id="wdlsel">Ausgewählte laden</button><span class="mute" style="font-size:12px">Häkchen bei Songs mit gemerktem USDB-Eintrag; geladen wird nacheinander in einem Auftrag.</span></div><table><thead><tr><th><input type="checkbox" id="wselall" title="alle mit USDB-Eintrag"></th><th>Interpret</th><th>Titel</th><th>Notiz</th><th>Status</th><th>USDB</th><th></th></tr></thead><tbody>${wish.map(w=>`<tr>
     <td>${w.usdb?`<input type="checkbox" data-wsel="${w.usdb.id}">`:''}</td><td class="t">${esc(w.artist)}</td><td class="t">${esc(w.title)}</td><td class="t mute">${esc(w.note)}</td>
     <td>${w.have?`<span class="b ok" data-open="${w.have}">in Bibliothek</span>`:'<span class="b warn">fehlt</span>'}</td>
-    <td>${w.usdb?`<a href="${esc(w.usdb.url)}" target="_blank" rel="noopener">#${w.usdb.id}</a> <button class="small primary" data-dl="${w.usdb.id}">${w.downloaded?'erneut laden':'laden'}</button>`:''} <button class="small" data-ws="${w.id}">suchen</button></td>
+    <td>${w.usdb?`<a href="${esc(w.usdb.url)}" target="_blank" rel="noopener">#${w.usdb.id}</a> <button class="small primary" data-dl="${w.usdb.id}">${w.downloaded?'erneut laden':'laden'}</button> <button class="small" data-ownvid="${w.usdb.id}" title="eigenes YouTube-Video verwenden, z. B. wenn das bei USDB verlinkte gesperrt ist">anderes Video …</button>`:''} <button class="small" data-ws="${w.id}">suchen</button></td>
     <td><button class="small danger" data-wd="${w.id}">entfernen</button></td></tr><tr hidden id="wr${w.id}"><td colspan="7"></td></tr>`).join('')}</tbody></table></div>`
     :'<p class="mute">Die Wunschliste ist leer. Oben Interpret und Titel eintragen.</p>';
 }
@@ -663,7 +644,7 @@ function utHtml(id){
   return `<div id="${id}"><div class="row" style="margin:4px 0"><span class="mute">${rows.length} Treffer</span><button class="small primary" data-udl="${id}">Ausgewählte laden${t.sel.size?` (${t.sel.size})`:''}</button></div><table><thead><tr><th><input type="checkbox" data-uall="${id}" ${t.sel.size&&t.sel.size===rows.length?'checked':''}></th>${UCOLS.map(([k,l])=>`<th data-us="${id}" data-k2="${k}"><span>${l}</span>${t.k===k?`<span>${t.dir>0?' ▲':' ▼'}</span>`:''}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map(r=>`<tr>
     <td><input type="checkbox" data-usel="${id}" data-uid="${r.id}" ${t.sel.has(r.id)?'checked':''}></td><td class="t">${esc(r.artist)}</td><td class="t">${esc(r.title)}</td><td class="mute t">${esc(r.edition)}</td><td class="mute">${esc(r.language)}</td><td class="mute">${esc(r.year)}</td>
     <td>${r.golden==='Ja'?'✓':''}</td><td title="${r.rating}">${'★'.repeat(Math.floor(r.rating))}${r.rating%1?'½':''}</td><td class="mute">${r.views}</td><td>${r.have?'<span class="b ok">vorhanden</span>':''}</td>
-    <td><a href="${esc(r.url)}" target="_blank" rel="noopener">öffnen</a> <button class="small primary" data-dl="${r.id}">laden</button> ${t.wid?`<button class="small" data-pick='${esc(JSON.stringify({wid:t.wid,usdb:{id:r.id,url:r.url,artist:r.artist,title:r.title}}))}'>merken</button>`:
+    <td><a href="${esc(r.url)}" target="_blank" rel="noopener">öffnen</a> <button class="small primary" data-dl="${r.id}">laden</button> <button class="small" data-ownvid="${r.id}" title="eigenes YouTube-Video verwenden, z. B. wenn das bei USDB verlinkte gesperrt ist">anderes Video …</button> ${t.wid?`<button class="small" data-pick='${esc(JSON.stringify({wid:t.wid,usdb:{id:r.id,url:r.url,artist:r.artist,title:r.title}}))}'>merken</button>`:
     `<button class="small" data-addr='${esc(JSON.stringify({artist:r.artist,title:r.title,usdb:{id:r.id,url:r.url}}))}'>auf Wunschliste</button>`}</td></tr>`).join('')}</tbody></table></div>`;
 }
 document.addEventListener('click',e=>{const t0=e.target;
@@ -675,6 +656,20 @@ document.addEventListener('click',e=>{const t0=e.target;
   if(t0.id==='wdlsel'){const ids=[...document.querySelectorAll('[data-wsel]:checked')].map(c=>+c.dataset.wsel);if(!ids.length){$('#msg').textContent='Erst Songs ankreuzen.';return}usdbDownload(ids);return}
   const th=e.target.closest('th[data-us]');if(!th)return;const t=UT[th.dataset.us],k=th.dataset.k2;
   t.dir=t.k===k?-t.dir:(['rating','views','year','golden','have'].includes(k)?-1:1);t.k=k;document.getElementById(th.dataset.us).outerHTML=utHtml(th.dataset.us)});
+/* own video for a USDB song (the linked one is blocked): save, then load the song again with it */
+async function ownVideo(usdbId,cur=''){
+  if(!await ask(`<h3>Anderes Video verwenden</h3><p>YouTube-Link (oder Video-ID) für USDB-Song ${usdbId}. Er gilt für jedes Laden dieses Songs, auch für spätere USDB-Updates.</p>
+    <p><input id="ovurl" style="width:100%" placeholder="https://www.youtube.com/watch?v=…" value="${esc(cur)}"></p>
+    <p class="mute" style="font-size:12px">Ton kommt ebenfalls von dort, wenn USDB keinen eigenen Ton angibt. Läuft das Video etwas anders als das Original, den Versatz in der Vorschau des Songs nachstellen („als #GAP übernehmen“). Leer lassen = wieder das Video von USDB.</p>`,'Speichern und laden'))return;
+  const url=$('#ovurl').value.trim();
+  const r=await api('/api/usdb/video',{method:'POST',body:{usdb:usdbId,url}});
+  if(r.ok===false){$('#msg').textContent=r.error;return}
+  const known=data.songs.some(s=>s.usdb?.id===usdbId);  // new song: like "laden" (build gives it its song id)
+  const d=await api('/api/usdb/download',{method:'POST',body:{ids:[usdbId],force:true,video:true,
+    ...(known?{}:{build:$('#dlbuild')?.checked??true,targets:$('#dltg')?pickedTargets($('#dltg')):[]})}});
+  if(d.ok===false){$('#msg').textContent=d.error;return}
+  watch(d.job);$('#msg').textContent=`USDB ${usdbId} wird ${url?'mit dem eigenen Video':'mit dem Video von USDB'} neu geladen – die Geräte werden danach von selbst aktualisiert`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ownvid]');if(b)ownVideo(+b.dataset.ownvid,b.dataset.cur||'')});
 async function usdbDownload(ids){
   if(!ids.length){$('#msg').textContent='Keine gemerkten USDB-Songs – erst suchen und „merken“.';return}
   const r=await api('/api/usdb/download',{method:'POST',body:{ids,build:$('#dlbuild').checked,video:$('#dlvideo').checked,targets:pickedTargets($('#dltg'))}});
@@ -705,18 +700,33 @@ function misterBox(c){
       +(c.failed?`<dt>Fehler</dt><dd class="lvl-warn">${c.failed} Songs beim letzten Export fehlgeschlagen (Bibliothek → Filter „Export fehlgeschlagen“)</dd>`:'')+'</dl>'
       :`<p class="mute">Noch nicht gelesen.${c.pass_set?'':' Zuerst in den Einstellungen das FTP-Passwort eintragen.'}</p>`)
     +`<p class="mute">Songordner <code>${esc(c.root)}</code> · FTP als ${esc(c.user)}${c.pass_set?'':' · <span class="err">kein Passwort gespeichert</span>'}</p>`
-    +(c.queued?`<h3>Vorgemerkt</h3><p>${c.queued} neue Songs warten auf die Übertragung (nie automatisch, weil danach StarCore neu startet).</p><button class="primary" data-drun="${c.id}">Vorgemerkte übertragen</button>`:'')
     +`<h3>Neustart</h3><p class="mute">StarCore liest die Songs nur beim Start. Nach einer Übertragung startet StarDex sie per SSH neu (<code>/media/fat/Scripts/starcore.sh</code>, mit demselben root-Passwort).</p>`
     +(c.time?`<p><span>SSH:</span> ${c.ssh?'<span class="lvl-info">Anmeldung klappt</span>':'<span class="lvl-warn">Anmeldung hat beim letzten Lesen nicht geklappt</span>'}</p>`:'')
     +(c.pass_set?`<div class="row"><button data-mrestart="${c.id}">StarCore jetzt neu starten</button></div>`:'')}
+/* queue per device: state, what waits, the rule for new songs. Lists the user opened or closed stay so on refresh */
+const qOpen=new Set(),qSeen=new Set();
+document.addEventListener('toggle',e=>{const id=e.target.dataset?.qd;if(!id)return;qSeen.add(id);e.target.open?qOpen.add(id):qOpen.delete(id)},true);
+function renderQueue(){
+  const songsLi=(a,more)=>a.length?`<ul class="qlist" data-notr>${a.slice(0,more).map(x=>`<li>${esc(x.artist)} – ${esc(x.title)}${x.why?` <small>${esc(x.why)}</small>`:''}</li>`).join('')}${a.length>more?`<li class="mute">… und ${a.length-more} weitere</li>`:''}</ul>`:'';
+  const grp=[['todo','⏳ Kommen drauf'],['update','↻ Werden aktualisiert'],['remove','− Werden entfernt'],['cannot','✕ Gehen nicht']];
+  $('#qpanel').innerHTML=(queue.devices.map(d=>`<div style="margin-bottom:14px"><h3 style="margin:0 0 4px">${esc(d.name)} <small class="mute">${d.online?'online':'aus'} · ${d.mode==='manual'?'überträgt auf Knopfdruck':'überträgt automatisch'}</small></h3>
+      ${qLine(d)}<div class="row">${qActions(d)}</div>
+      ${grp.map(([k,l])=>{const id=d.id+':'+k,open=qOpen.has(id)||(!qSeen.has(id)&&k!=='cannot'&&d.lists[k]?.length<=30);
+        return d.lists?.[k]?.length?`<details data-qd="${esc(id)}" ${open?'open':''}><summary>${l} · ${d.counts[k]}</summary>${songsLi(d.lists[k],200)}</details>`:''}).join('')}
+      ${d.errors?.length?`<details><summary class="err">Letzte Fehler · ${d.errors.length}</summary><pre class="log">${esc(d.errors.join('\n'))}</pre></details>`:''}</div>`).join('')
+    ||'<p class="mute">Keine Geräte eingerichtet.</p>')
+    +(conAct().length?`<h3>Neue Songs automatisch auf</h3><p class="mute">Neue Songs (Eingang, USDB, Disc-Import) bekommen diese Häkchen von selbst.</p><div class="row">${conAct().map(c=>`<label style="margin-right:12px"><input type="checkbox" data-autonew="${esc(c.id)}" ${queue.auto_new.includes(c.id)?'checked':''}> ${esc(c.name)}</label>`).join('')}</div>`:'');
+  $('#qpanel').onchange=async e=>{if(!e.target.dataset.autonew)return;
+    const ids=[...$('#qpanel').querySelectorAll('[data-autonew]:checked')].map(i=>i.dataset.autonew);
+    const r=await api('/api/queue/auto_new',{method:'POST',body:{consoles:ids}});if(r.ok===false)$('#msg').textContent=r.error;else queue.auto_new=r.auto_new}}
 async function renderCons(){
+  renderQueue();
   $('#conboxes').innerHTML=conAct().map(c=>`<div class="box pad"><h2><span class="dot ${c.online?'on':''}" style="display:inline-block"></span> ${esc(c.name)} <small class="mute">${c.type.toUpperCase()} · ${esc(c.host)}:${c.port}</small></h2>`
     +(c.type==='mister'?misterBox(c):c.type==='ps4'?(c.time?`<dl class="form"><dt>Gelesen</dt><dd>${ago(c.time)}</dd><dt>Installiert</dt><dd>${c.installed} Songs</dd><dt>In /data/pkg</dt><dd>${c.pending} Pakete</dd><dt>Frei (/data)</dt><dd>${c.free!=null?gb(c.free):'<span class="mute">vom FTP-Server nicht gemeldet</span>'}</dd></dl>
       ${c.disc?`<h3>Disc-Pack (ohne PKG)</h3><dl class="form"><dt>Songs</dt><dd>${c.disc.uploaded} übertragen${c.disc.pending?`, <span class="lvl-warn">Änderungen offen (${c.disc.songs} gewünscht)</span>`:''}</dd>
         <dt>Größe</dt><dd>${c.disc.size!=null?Math.round(c.disc.size/2**20)+' MB':'–'}</dd><dt>Zuletzt</dt><dd>${c.disc.time?ago(c.disc.time):'noch nie'}</dd></dl>
         <p class="mute">Übertragen geht, sobald die PS4 erreichbar ist (SingStar muss nicht laufen); offene Änderungen werden dann automatisch übertragen. Danach SingStar neu starten.</p>
         <div class="row"><button data-dsetup="${c.id}">Disc-Lader einrichten (GoldHEN-Patch)</button><button data-dup="${c.id}">Disc-Pack jetzt übertragen</button></div>`:''}
-      ${c.replace?`<h3 class="lvl-warn">Aktualisierte Pakete</h3><p>${c.replace} Songs haben eine neue Fassung (z. B. USDB-Update) und sind auf der PS4 noch in der alten installiert. <b>Erst SingStar schließen</b>, dann ersetzen – danach SingStar wieder starten.</p><button class="primary" data-repl="${c.id}">Vorgemerkte ersetzen</button>`:''}
       <h3>Fehlermeldung beim Start</h3><p class="mute">SingStar zeigt beim Start „Ein Fehler ist aufgetreten (SU-41766-4)“ bzw. NW-31201-7 (PSN-Server abgeschaltet). Ein GoldHEN-Spielpatch blendet diese System-Fehlermeldungen aus; wirksam nach Neustart von SingStar.</p>
       <p><span>Status:</span> ${{on:'<span class="lvl-info">ausgeblendet (Patch an)</span>',off:'Meldung erscheint (Patch aus)',missing:'Meldung erscheint (Patch nicht eingetragen)'}[c.nodialog]||'<span class="mute">unbekannt – „Lesen“</span>'}</p>
       <div class="row">${c.nodialog==='on'?`<button data-nodlg="${c.id}" data-on="0">Meldung wieder anzeigen</button>`:`<button data-nodlg="${c.id}" data-on="1">Fehlermeldung beim Start ausblenden</button>`}</div>
@@ -724,22 +734,16 @@ async function renderCons(){
       :'<p class="mute">Noch nicht gelesen. PS4 einschalten, GoldHEN-FTP aktiv, dann „Lesen“ (oder automatisch, sobald sie online ist).</p>')
     :(c.time?`<dl class="form"><dt>Gelesen</dt><dd>${ago(c.time)}</dd><dt>Song-Ordner</dt><dd>${c.songs}</dd><dt>Frei</dt><dd>${c.free!=null?gb(c.free):'<span class="mute">nicht ermittelbar</span>'}</dd></dl>`:'<p class="mute">Noch nicht gelesen.</p>')
       +(c.unlisted?.length?`<h3 class="lvl-warn">Nicht eingetragen</h3><p>${c.unlisted.length} Songs liegen auf der PS3, fehlen aber in der Songliste – SingStar zeigt sie nicht (Übertragung wurde abgebrochen). Beim Eintragen werden vorhandene Dateien übersprungen, das geht schnell.</p><button class="primary" data-unl="${c.id}">${c.unlisted.length} Songs eintragen</button>`:'')
-      +(c.queued?`<h3>Vorgemerkt</h3><p>${c.queued} neue Songs warten auf die Übertragung. Die PS3 wird nie automatisch beschrieben oder gelesen (stört SingStar) – übertragen, wenn gerade niemand singt.</p><button class="primary" data-drun="${c.id}">Vorgemerkte übertragen</button>`:'')
       +(c.duetfix?`<h3 class="lvl-warn">Duett-Absturz</h3><p>${c.duetfix} eigene Songs (Toolbox) haben keinen Teil für Sänger 2 – SingStar stürzt ab, wenn sie im Duett- oder Battle-Modus geöffnet werden. Die Reparatur teilt die Zeilen wie bei offiziellen Songs auf (Solo 1 / Solo 2 / gemeinsam); nur <code>melody.xml</code> und <code>melody_4.xml</code> ändern sich, beide werden vorher gesichert.</p><button class="primary" data-dfix="${c.id}">${c.duetfix} Songs reparieren</button>`:'')
       +`<h3>Prüfen</h3><p class="mute">SingStar Fixer: prüft die Song-XMLs auf der PS3 (nur lesen, nichts wird geändert).</p><button data-fixer="${c.id}">PS3 prüfen</button>`)+'</div>').join('')
     ||'<p class="mute">Keine Konsole eingerichtet. In den Einstellungen PS3 oder PS4 hinzufügen.</p>';
   $('#conboxes').onclick=async e=>{
-    const rp=e.target.closest('[data-repl]');
-    if(rp){if(!await ask('<h3>Pakete ersetzen?</h3><p>SingStar auf der PS4 muss <b>geschlossen</b> sein, sonst kann das Spiel abstürzen. Danach SingStar wieder starten.</p>','Ersetzen'))return;
-      const r=await api('/api/ps4/replace_run',{method:'POST',body:{console:rp.dataset.repl}});r.ok?watch(r.job):$('#msg').textContent=r.error;load();return}
     const un=e.target.closest('[data-unl]');
     if(un){const c=conAll().find(x=>x.id===un.dataset.unl);const r=await api('/api/ps3/write',{method:'POST',body:{ids:c.unlisted,consoles:[c.id]}});r.ok?watch(r.job):$('#msg').textContent=r.error;return}
     const df=e.target.closest('[data-dfix]');
     if(df){const c=conAll().find(x=>x.id===df.dataset.dfix);
       if(!await ask(`<h3>Duett-Absturz beheben?</h3><p>${esc(c.name)}: ${c.duetfix} Songs bekommen eine Duett-Aufteilung in <code>melody.xml</code> / <code>melody_4.xml</code> (vorher gesichert in <code>manager/data/backups/</code>). Videos und Songlisten bleiben unverändert. Nicht übertragen, während gesungen wird; danach SingStar neu starten.</p>`,'Reparieren'))return;
       const r=await api('/api/ps3/duetfix',{method:'POST',body:{console:c.id}});r.ok?watch(r.job):$('#msg').textContent=r.error;return}
-    const dr=e.target.closest('[data-drun]');
-    if(dr){const r=await api('/api/deploy/run',{method:'POST',body:{console:dr.dataset.drun}});r.ok?watch(r.job):$('#msg').textContent=r.error;load();return}
     const mr=e.target.closest('[data-mrestart]');
     if(mr){if(!await ask('<h3>StarCore neu starten?</h3><p>Lädt den StarCore-Core neu und startet die Karaoke-App; ein laufender Core oder Song wird beendet.</p>','Neu starten'))return;
       mr.disabled=true;const r=await api('/api/mister/restart',{method:'POST',body:{console:mr.dataset.mrestart}});mr.disabled=false;
@@ -783,8 +787,9 @@ async function detail(id){
     for(const[rk,rv]of Object.entries(p.report||{}))if(!['song','id','label','ok','iso','disc','ps4','mb'].includes(rk))dl.push(['  '+rk,rv]);}
   const inst4=conOf('ps4').filter(c=>row?.on?.[c.id]==='installed'),miss4=conOf('ps4').filter(c=>!HAVE4.includes(row?.on?.[c.id]));
   const disc4=conOf('ps4').filter(c=>c.disc&&['disc','queued'].includes(row?.on?.[c.id]));
-  d.innerHTML=`<button id="dclose" class="xclose" aria-label="Schließen" title="Schließen (Esc)"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2L12 12M12 2L2 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><div class="row"><span>${srcB(row||{sources:Object.keys(s.sources)})} ${row?conRead().filter(c=>row.on?.[c.id]).map(c=>`<small class="mute">${esc(c.name)}</small> ${onB(row,c.id)}`).join(' '):''}</span></div>
-  <div class="dhead">${row?.cover?`<img src="/api/cover/${s.id}" onerror="this.remove()">`:''}<div><h2>${esc(s.title)}</h2><div>${esc(s.artist)}</div>
+  d.innerHTML=`<button id="dclose" class="xclose" aria-label="Schließen" title="Schließen (Esc)"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2L12 12M12 2L2 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><div class="row"><span>${srcB(row||{sources:Object.keys(s.sources)})} ${row?fmtB(row):''}</span></div>
+   ${row?`<div class="row" style="font-size:13px">${conAct().filter(c=>row.cells?.[c.id]).map(c=>{const k=cellK(row,c.id),w=row.cells[c.id].why;return `<span title="${esc(w||'')}"><b>${esc(c.name)}</b> <span class="sy sy-${k}">${SY[k][0]}</span> ${esc(SY[k][1]||'soll nicht drauf')}${w&&k!=='ok'?` <small class="mute">(${esc(w)})</small>`:''}</span>`}).join(' · ')}</div>`:''}
+  <div class="dhead">${row?.cover?`<img src="/api/cover/${s.id}?v=${row.cover_v||''}" onerror="this.remove()">`:''}<div><h2>${esc(s.title)}</h2><div>${esc(s.artist)}</div>
    <div style="margin-top:6px">${s.editions.map(e=>`<span class="b no">${esc(e)}</span>`).join('')}</div></div></div>
   ${s.issues.length?`<h3>Baustellen</h3>${s.issues.map(i=>`<div class="lvl-${i.level}">• ${esc(i.text)}</div>`).join('')}`:''}
   ${s.media.length?`<h3>Vorschau &amp; Timing</h3><div class="player"><div class="row">${s.media.includes('us')?'<button class="small" data-m="us">UltraStar</button>':''}${s.media.includes('ps3disc')?'<button class="small" data-m="ps3disc">PS3-Disc</button>':''}${s.media.includes('ps3')?'<button class="small" data-m="ps3">PS3-Bibliothek</button>':''}${s.media.includes('ps3ver')?'<button class="small" data-m="ps3ver">PS3-Fassung</button>':''}${s.media.includes('pkg')?'<button class="small" data-m="pkg" title="aus dem fertigen PS4-Paket – beim ersten Abspielen wird es entpackt (einige Sekunden)">PS4-Paket</button>':''}</div><div id="pl"></div></div>`:''}
@@ -798,6 +803,7 @@ async function detail(id){
     <dt>Bewertung</dt><dd><b>${stars(s.usdb.rating)}</b> ${s.usdb.rating} (${s.usdb.votes} Stimmen) · ${s.usdb.views} Aufrufe</dd>
     <dt>Geprüft</dt><dd>${s.usdb.songcheck?'Songcheck ja':'kein Songcheck'} · goldene Noten ${s.usdb.golden?'ja':'nein'}</dd>
     <dt>Von</dt><dd>${esc(s.usdb.creator)} · ${esc(s.usdb.date)} · <a href="${esc(s.usdb.url)}" target="_blank" rel="noopener">auf USDB öffnen</a></dd>
+    <dt>Video</dt><dd>${s.usdb.own_video?`eigenes: <a href="${esc(s.usdb.own_video)}" target="_blank" rel="noopener">${esc(s.usdb.own_video)}</a>`:'das bei USDB verlinkte'} <button class="small" data-ownvid="${s.usdb.id}" data-cur="${esc(s.usdb.own_video||'')}">anderes Video …</button></dd>
     <dt>Kommentare</dt><dd>${s.usdb.comments.length?s.usdb.comments.slice(0,6).map(c=>`<div class="${s.usdb.problem_hints.some(p=>p.text===c.text)?'lvl-warn':(s.usdb.gap_hints||[]).some(p=>p.text===c.text)?'lvl-info':''}">${c.mood==='positiv'?'👍':c.mood==='negativ'?'👎':'·'} <small class="mute">${esc(c.date)} ${esc(c.user)}</small> ${esc(c.text)}</div>`).join(''):'keine'}</dd></dl>`:''}
   ${s.can_edit?`<h3>Bearbeiten (UltraStar-Datei)</h3><div class="form" id="ef">
     ${['artist','title','year','genre','language'].map(k=>`<label>${{artist:'Interpret',title:'Titel',year:'Jahr',genre:'Genre',language:'Sprache'}[k]}</label><input data-f="${k}" value="${esc(k==='artist'?s.artist:k==='title'?s.title:h[k]||'')}">`).join('')}
@@ -808,8 +814,7 @@ async function detail(id){
     ${row?.fmt?`<table class="fmt"><thead><tr><th>Ziel</th><th>Stand am PC</th><th>aus Quelle</th><th></th></tr></thead><tbody>${tgts().map(x=>{const f=row.fmt[x];return `<tr><td>${TGT[x]}</td><td><span class="fm fm-${f.state}">${FST[f.state][0]} ${FST[f.state][1]}</span></td><td>${f.src?SRC[f.src]||f.src:'–'}</td><td class="mute">${esc(f.why||'')}</td></tr>`}).join('')}</tbody></table>`:''}`:''}
   <h3>Aktionen</h3><div class="row">
     ${Object.entries(s.sources).filter(([k,v])=>!v.skip).sort(([a],[b])=>(b===s.master)-(a===s.master)).map(([k])=>`<button data-rb="${k}" ${k===s.master?'class="primary"':''}>${s.id<0?'Umwandeln':s.pkg?'Neu bauen':'PS4-Paket bauen'} (${SRC[k]})</button>`).join('')}
-    ${row?conAct().map(c=>{const k=cellK(row,c.id);return !cellOk(row,c.id)?'':['none','missing','problem'].includes(k)?`<button data-now="${esc(c.id)}" title="anhaken und gleich übertragen">Jetzt auf ${esc(c.name)}</button>`
-      :k==='stale'&&c.type!=='ps4'?`<button data-now="${esc(c.id)}" title="die veraltete Fassung auf dem Gerät ersetzen">Auf ${esc(c.name)} ersetzen</button>`:''}).join(''):''}
+    ${row?conAct().map(c=>{const k=cellK(row,c.id);return !cellOk(row,c.id)?'':k==='off'?`<button data-now="${esc(c.id)}" title="anhaken – StarDex überträgt">Auf ${esc(c.name)}</button>`:''}).join(''):''}
     ${s.pkg&&inst4.length?'<button class="danger" id="drep">Auf PS4 ersetzen</button>':''}
     ${disc4.length?'<button class="danger" id="ddisc">Aus Disc-Pack entfernen</button>':''}
     ${row?.ps3_id&&conOf('ps3').some(c=>row.on?.[c.id]==='yes')?'<button class="danger" id="dps3rm">Von PS3 entfernen</button>':''}
@@ -1085,11 +1090,11 @@ async function profileChanged(cid){
   const r=await api('/api/mister/profile?console='+encodeURIComponent(cid));if(r.ok===false){$('#msg').textContent=r.error||'';return}
   if(!r.total)return;
   if(await ask(`<h3>Anderes Videoprofil für ${esc(cname(cid))}</h3><p>${r.total} Songs auf dem Gerät brauchen ein anderes Video.</p><p>${r.convert} Videos müssen neu umgewandelt werden.</p><p>${r.ready} sind schon passend am PC.</p>
-    <p class="mute">Ohne Abgleichen bleibt auf dem Gerät alles, wie es ist; die Songs stehen dann als veraltet in der Liste.</p>`,'Abgleichen …'))await syncDialog([cid])}
+    <p class="mute">StarDex wandelt sie um und ersetzt sie auf dem Gerät (Warteschlange unter „Geräte“).</p>`,'OK'))loadQueue()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDetail()});
 let lastStatus='';
 setInterval(async()=>{const d=await api('/api/status',{timeout:8000});if(d.ok===false)return;
-  const k=JSON.stringify([d.online,d.times,d.built,d.user]);if(lastStatus&&k!==lastStatus)await load();lastStatus=k;askOnConnect(d.online)},5000);
+  const k=JSON.stringify([d.online,d.times,d.built,d.user]);if(lastStatus&&k!==lastStatus)await load();lastStatus=k;loadQueue()},5000);
 const hdr=document.querySelector('header');
 startI18n();
 api('/api/settings').then(st=>{if(st.lang&&st.lang!==LANG){try{localStorage.setItem('ssm-lang',st.lang)}catch(e){}location.reload()}});
