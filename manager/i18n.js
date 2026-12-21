@@ -280,6 +280,8 @@ const EN = {
     'Which version exists on the PC: ✓ built · ↻ outdated (source changed since) · ⇄ from another source than the master · ○ buildable · – not possible',
 
   /* StarDex 2.0: a tick is an order (engine.py, docs/ABGLEICH.md) */
+  'Songordner': 'Song folder', 'StarCore liest die Songs nur beim Start. Nach einer Übertragung startet StarDex sie per SSH neu (': 'StarCore reads the songs only when it starts. After a transfer StarDex restarts it over SSH (',
+  ', mit demselben root-Passwort).': ', with the same root password).', 'kein Passwort gespeichert': 'no password saved',
   'Schwaches Video': 'Weak video',
   'Meist nichts zu tun: StarDex ersetzt schwache Kopien auf den Geräten von selbst. Steht „bessere Video“ dabei, im Song die Master-Quelle wechseln.':
     'Usually nothing to do: StarDex replaces weak copies on the devices by itself. If it says “better video”, change the master source in the song.',
@@ -316,6 +318,8 @@ const EN = {
 };
 const RULES = [
   /* StarDex 2.0 */
+  [/^(\d+) Pakete$/, '$1 packages'], [/^\(davon (\d+) nicht aus dieser Bibliothek\)$/, '($1 of them not from this library)'],
+  [/^· FTP als (.+)$/, '· FTP as $1'],
   [/^(\d+) Änderungen unterwegs$/, '$1 changes on their way'],
   [/^⏳ (\d+) kommen drauf · ↻ (\d+) werden aktualisiert · − (\d+) werden entfernt$/, '⏳ $1 coming · ↻ $2 being updated · − $3 being removed'],
   [/^(online|aus) · überträgt (automatisch|auf Knopfdruck)$/, (m, a, b) => `${a === 'aus' ? 'off' : 'online'} · ${b === 'automatisch' ? 'transfers automatically' : 'transfers on request'}`],
@@ -470,6 +474,9 @@ const RULES = [
 ];
 const PHRASES = [
   /* StarDex 2.0: tooltips "<state>: <reason>" */
+  ['Video aus PS3-Bibliothek schwach (', 'Weak video from the PS3 library ('], ['Video aus UltraStar schwach (', 'Weak video from UltraStar ('],
+  [', umgewandelt)', ', re-encoded)'], [', keine deutlich bessere Quelle', ', no clearly better source'],
+  [' hat das bessere Video (als Master-Quelle wählen)', ' has the better video (choose it as master source)'],
   [' – StarDex ersetzt es auf den Geräten von selbst durch die Fassung aus ', ' – StarDex replaces it on the devices by itself with the version from '],
   ['wird aktualisiert – am PC gibt es eine neuere Fassung', 'being updated – there is a newer version on the PC'],
   ['drauf und aktuell', 'on it and up to date'], ['soll nicht drauf', 'not wanted'], [': kommt drauf', ': coming'],

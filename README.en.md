@@ -50,17 +50,17 @@ Own songs in the song list of SingStar on the PS4:
 ![SingStar PS4 with own songs](docs/screenshots/ps4-songliste.png)
 
 StarDex – library with device cards (what each device is doing) and a tick with its state per device
-(✓ on it · ⏳ coming · ↻ being updated · − being removed · ✕ not possible); screenshots show the German interface:
+(✓ on it · ⏳ coming · ↻ being updated · − being removed · ✕ not possible):
 
-![StarDex: library](docs/screenshots/manager-bibliothek.png)
+![StarDex: library](docs/screenshots/manager-bibliothek-en.png)
 
 | Devices: queue per device, rule for new songs, device boxes |
 |---|
-| ![Devices and queue](docs/screenshots/manager-warteschlange.png) |
+| ![Devices and queue](docs/screenshots/manager-warteschlange-en.png) |
 
 | Song details: state per device, versions, preview and timing | Clean up: errors and warnings, with what to do per group |
 |---|---|
-| ![Song details](docs/screenshots/manager-song-detail.png) | ![Clean up](docs/screenshots/manager-baustellen.png) |
+| ![Song details](docs/screenshots/manager-song-detail-en.png) | ![Clean up](docs/screenshots/manager-baustellen-en.png) |
 
 ## Known issues
 
