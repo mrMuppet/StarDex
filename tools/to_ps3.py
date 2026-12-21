@@ -106,9 +106,13 @@ def pack_to_ps3(pack: Path, ps4: int, out: Path, source: str, ps4_media: bool = 
              else ["-c:a", "copy"])
     if ps4_media:
         shutil.copy2(sd / "video.mp4", out / "video.mp4")
-    elif v["h"] > 720 or v["w"] > 1280:  # SingStar PS3 shows > 720p as black
+    elif v["h"] > 720 or v["w"] > 1280 or v["w"] % 16:
+        # SingStar PS3 shows > 720p as black, and a width that is no multiple of 16 slanted (it ignores the H.264
+        # frame cropping; Arcade Fire, Philipp Poisel 854x480, 21.12.): scale down if needed, square pixels, pad
+        fit = ("scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,"
+               if v["h"] > 720 or v["w"] > 1280 else "")
         run(["ffmpeg", "-v", "error", "-y", "-i", sd / "video.mp4", "-vf",
-             "scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2", "-c:v", "libx264",
+             f"scale=trunc(iw*sar/2)*2:ih,setsar=1,{fit}pad=ceil(iw/16)*16:ih:(ow-iw)/2:0", "-c:v", "libx264",
              "-profile:v", "high", "-pix_fmt", "yuv420p", "-crf", "18", "-preset", "medium", *audio,
              "-movflags", "+faststart", out / "video.mp4"])
     elif gain:  # picture copied, only the sound re-encoded (seconds)

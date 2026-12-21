@@ -401,6 +401,9 @@ def find_chorus(lines) -> int | None:
     return best
 
 
+PAD16 = "pad=ceil(iw/16)*16:ih:(ow-iw)/2:0"  # width to a multiple of 16 (black border of a few pixels), see copy_ok
+
+
 def detect_crop(video: Path, around: float) -> str:
     """'crop=w:h:x:y,' for black borders baked into the video (sampled over 20 s), '' if there are none."""
     r = subprocess.run(["ffmpeg", "-v", "info", "-ss", f"{max(0.0, around):.1f}", "-i", str(video), "-t", "20",
@@ -491,8 +494,11 @@ def main():
     vgap = float(head.get("VIDEOGAP", "0").replace(",", "."))
     out_video = dst / str(sid) / "video.mp4"
     vinfo = next(s for s in ffprobe_json(video)["streams"] if s["codec_type"] == "video") if video else None
+    # Width a multiple of 16: SingStar's players ignore H.264 frame cropping, so a 1438 px wide picture (coded as 1440)
+    # comes out slanted (Arcade Fire, 21.12.); such videos are encoded with a narrow black border instead of copied.
     copy_ok = (vinfo and not a.reencode and vgap == 0 and vinfo["codec_name"] == "h264"
                and vinfo.get("pix_fmt") == "yuv420p" and int(vinfo["height"]) <= a.max_height
+               and int(vinfo["width"]) % 16 == 0
                and vinfo.get("profile") in ("Main", "High", "Constrained Baseline"))
     aopts = ["-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2"]
     if not a.no_normalize:
@@ -511,7 +517,7 @@ def main():
         vin = (["-ss", f"{vgap:.3f}"] if vgap > 0 else ["-itsoffset", f"{-vgap:.3f}"] if vgap < 0 else []) + ["-i", str(video)]
         h = min(a.max_height, int(vinfo["height"]))
         ff(*vin, "-i", str(audio), "-map", "0:v:0", "-map", "1:a:0",
-           "-vf", f"scale=-2:{h}", "-r", "25", "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p",
+           "-vf", f"scale=trunc(iw*sar/2)*2:ih,setsar=1,scale=-2:{h},setsar=1,{PAD16}", "-r", "25", "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p",
            "-crf", "20", "-preset", "medium", *aopts, "-t", f"{alen:.3f}", "-movflags", "+faststart", str(out_video))
     print(f"  video: {'copied' if copy_ok else 'encoded'} from {video.name if video else cover.name}")
 

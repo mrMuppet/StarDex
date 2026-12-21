@@ -49,21 +49,18 @@ Eigene Songs in der Songliste von SingStar auf der PS4:
 
 ![SingStar PS4 mit eigenen Songs](docs/screenshots/ps4-songliste.png)
 
-Song-Manager – Bibliothek mit Gerätekarten, Auswahl je Gerät (Häkchen und Zustand), Abgleichen und markierten Songs:
+StarDex – Bibliothek mit Gerätekarten (was jedes Gerät gerade tut) und je Gerät einem Häkchen mit Zustand
+(✓ drauf · ⏳ kommt drauf · ↻ wird aktualisiert · − wird entfernt · ✕ geht nicht):
 
-![Song-Manager: Bibliothek](docs/screenshots/manager-bibliothek.png)
+![StarDex: Bibliothek](docs/screenshots/manager-bibliothek.png)
 
-| Abgleich-Vorschau: veraltete Fassungen nur auf Wunsch ersetzen |
+| Geräte: Warteschlange je Gerät, Regel für neue Songs, Gerätekästen |
 |---|
-| ![Abgleich-Vorschau](docs/screenshots/manager-abgleich.png) |
+| ![Geräte und Warteschlange](docs/screenshots/manager-warteschlange.png) |
 
-| Song-Details: Fassungen je Gerät und „Jetzt auf …“ | Baustellen: Fehler und Warnungen, je Gruppe was zu tun ist |
+| Song-Details: Zustand je Gerät, Fassungen, Vorschau und Timing | Aufräumen: Fehler und Warnungen, je Gruppe was zu tun ist |
 |---|---|
-| ![Song-Details](docs/screenshots/manager-song-detail.png) | ![Baustellen](docs/screenshots/manager-baustellen.png) |
-
-| Konsolen & Verlauf |
-|---|
-| ![Konsolen und Verlauf](docs/screenshots/manager-konsolen.png) |
+| ![Song-Details](docs/screenshots/manager-song-detail.png) | ![Aufräumen](docs/screenshots/manager-baustellen.png) |
 
 ## Bekannte Probleme
 

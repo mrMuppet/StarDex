@@ -49,21 +49,18 @@ Own songs in the song list of SingStar on the PS4:
 
 ![SingStar PS4 with own songs](docs/screenshots/ps4-songliste.png)
 
-Song manager – library with device cards, selection per device (tick and state), sync and marked songs:
+StarDex – library with device cards (what each device is doing) and a tick with its state per device
+(✓ on it · ⏳ coming · ↻ being updated · − being removed · ✕ not possible); screenshots show the German interface:
 
-![Song manager: library](docs/screenshots/manager-bibliothek.png)
+![StarDex: library](docs/screenshots/manager-bibliothek.png)
 
-| Sync preview: outdated versions are replaced only if you choose so |
+| Devices: queue per device, rule for new songs, device boxes |
 |---|
-| ![Sync preview](docs/screenshots/manager-abgleich.png) |
+| ![Devices and queue](docs/screenshots/manager-warteschlange.png) |
 
-| Song details: versions per device and “Now onto …” | Issues: errors and warnings, with what to do per group |
+| Song details: state per device, versions, preview and timing | Clean up: errors and warnings, with what to do per group |
 |---|---|
-| ![Song details](docs/screenshots/manager-song-detail.png) | ![Issues](docs/screenshots/manager-baustellen.png) |
-
-| Consoles & history |
-|---|
-| ![Consoles and history](docs/screenshots/manager-konsolen.png) |
+| ![Song details](docs/screenshots/manager-song-detail.png) | ![Clean up](docs/screenshots/manager-baustellen.png) |
 
 ## Known issues
 

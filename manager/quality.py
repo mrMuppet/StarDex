@@ -85,8 +85,9 @@ def weak_video(s: dict, add):
         if src == "ps3lib":
             dest = sources.ps3(s)  # the song's PS3 version is made from this source (its master, if possible)
             if dest and dest != "ps3lib":
-                add("warn", "weakvideo", f"{text} – auf den Geräten beim Abgleichen durch die Fassung aus "
-                    f"{sources.LABEL[dest]} ersetzt")
+                # StarDex replaces it on the devices by itself (engine.py): nothing for the user to do
+                add("info", "weakvideo", f"{text} – StarDex ersetzt es auf den Geräten von selbst durch die Fassung "
+                    f"aus {sources.LABEL[dest]}")
             else:
                 add("info", "weakvideo", f"{text}, keine deutlich bessere Quelle")
             continue

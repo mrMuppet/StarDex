@@ -280,6 +280,9 @@ const EN = {
     'Which version exists on the PC: ✓ built · ↻ outdated (source changed since) · ⇄ from another source than the master · ○ buildable · – not possible',
 
   /* StarDex 2.0: a tick is an order (engine.py, docs/ABGLEICH.md) */
+  'Schwaches Video': 'Weak video',
+  'Meist nichts zu tun: StarDex ersetzt schwache Kopien auf den Geräten von selbst. Steht „bessere Video“ dabei, im Song die Master-Quelle wechseln.':
+    'Usually nothing to do: StarDex replaces weak copies on the devices by itself. If it says “better video”, change the master source in the song.',
   'Neu holen': 'Get new', 'Geräte': 'Devices', 'Aufräumen': 'Clean up', 'Warteschlange': 'Queue', 'Wunschliste und USDB': 'Wishlist and USDB',
   'überträgt automatisch': 'transfers automatically', 'überträgt auf Knopfdruck': 'transfers on request',
   '⏸ angehalten': '⏸ paused', 'angehalten': 'paused', '✓ aktuell': '✓ up to date', '○ aus': '○ off', '▶ überträgt': '▶ transferring',
@@ -467,6 +470,7 @@ const RULES = [
 ];
 const PHRASES = [
   /* StarDex 2.0: tooltips "<state>: <reason>" */
+  [' – StarDex ersetzt es auf den Geräten von selbst durch die Fassung aus ', ' – StarDex replaces it on the devices by itself with the version from '],
   ['wird aktualisiert – am PC gibt es eine neuere Fassung', 'being updated – there is a newer version on the PC'],
   ['drauf und aktuell', 'on it and up to date'], ['soll nicht drauf', 'not wanted'], [': kommt drauf', ': coming'],
   [': wird entfernt', ': being removed'], [': geht nicht', ': not possible'], ['UltraStar seit dem Bau geändert', 'UltraStar changed since the build'],

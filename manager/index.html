@@ -521,7 +521,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#fpanel').hidde
 $('#cards').onclick=e=>{const c=e.target.closest('.card');if(!c)return;card=card===c.dataset.card||c.dataset.card==='all'?'':c.dataset.card;render()};
 
 /* ---------- Baustellen ---------- */
-const CODES={usdbupdate:'Neue Version bei USDB',usdbrating:'Schlechte USDB-Bewertung',usdbcomments:'USDB-Kommentare melden Probleme',usdbgap:'USDB-Kommentar mit GAP-Vorschlag',nopkg:'Kein PS4-Paket',build:'Bau fehlgeschlagen',new:'Neu, noch nicht umgewandelt',usmissing:'UltraStar-Ordner fehlt',nocover:'Ohne Cover',timing:'Timing prüfen',dupe:'Mögliche Dublette',lowres:'Niedrige Auflösung',quiet:'Leise Quelle (stark angehoben)',noedition:'Edition unbekannt'};
+const CODES={usdbupdate:'Neue Version bei USDB',usdbrating:'Schlechte USDB-Bewertung',usdbcomments:'USDB-Kommentare melden Probleme',usdbgap:'USDB-Kommentar mit GAP-Vorschlag',nopkg:'Kein PS4-Paket',build:'Bau fehlgeschlagen',new:'Neu, noch nicht umgewandelt',usmissing:'UltraStar-Ordner fehlt',nocover:'Ohne Cover',timing:'Timing prüfen',dupe:'Mögliche Dublette',lowres:'Niedrige Auflösung',weakvideo:'Schwaches Video',quiet:'Leise Quelle (stark angehoben)',noedition:'Edition unbekannt'};
 /* what to do, one sentence per group */
 const TODO={nopkg:'Paket bauen, wenn der Song auf die PS4 soll. Sonst kannst du den Eintrag ignorieren.',
   build:'Song öffnen, Fehlertext lesen und das Paket neu bauen.',
@@ -535,6 +535,7 @@ const TODO={nopkg:'Paket bauen, wenn der Song auf die PS4 soll. Sonst kannst du 
   usdbcomments:'Nur ansehen, wenn dir beim Singen etwas auffällt.',
   usdbgap:'Nur prüfen, wenn der Text nicht zur Musik passt.',
   lowres:'Nichts zu tun, außer du findest ein besseres Video.',
+  weakvideo:'Meist nichts zu tun: StarDex ersetzt schwache Kopien auf den Geräten von selbst. Steht „bessere Video“ dabei, im Song die Master-Quelle wechseln.',
   quiet:'Kurz reinhören, ob es rauscht. Sonst nichts zu tun.',
   noedition:'Nichts zu tun, es fehlt nur die Angabe.'};
 function renderIssues(){
